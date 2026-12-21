@@ -56,7 +56,9 @@ namespace NitroApex.Physics
             for (int i = 0; i < gridSize; i++)
             {
                 bool isP = (i == 0);
-                SupercarId carId = isP ? playerCarId : SupercarCatalog.AllCars[(i + (int)playerCarId) % SupercarCatalog.AllCars.Length].id;
+                var playerSpec = SupercarCatalog.Get(playerCarId);
+                var classCars = SupercarCatalog.GetByClass(playerSpec.carClass);
+                SupercarId carId = isP ? playerCarId : classCars[(i + classCars.FindIndex(c => c.id == playerCarId)) % classCars.Count].id;
                 var spec = SupercarCatalog.Get(carId);
                 var custom = isP ? playerCustom : new CarCustomization
                 {
@@ -231,7 +233,9 @@ namespace NitroApex.Physics
 
             int pRank = playerCar.rank;
             int stars = playerCar.isEliminated ? 0 : (pRank == 1 ? 3 : pRank == 2 ? 2 : 1);
-            int coins = playerCar.isEliminated ? 300 : (pRank == 1 ? 2500 : pRank == 2 ? 1500 : pRank == 3 ? 900 : 500) + playerCar.takedowns * 300 + playerCar.stunts * 150;
+            float clsMult = EconomyMath.RaceRewardMultiplier(playerCar.spec.carClass);
+            int baseCoins = playerCar.isEliminated ? 300 : (pRank == 1 ? 2500 : pRank == 2 ? 1500 : pRank == 3 ? 900 : 500) + playerCar.takedowns * 300 + playerCar.stunts * 150;
+            int coins = Mathf.RoundToInt(baseCoins * clsMult);
 
             var res = new RaceResult
             {

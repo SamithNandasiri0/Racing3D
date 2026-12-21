@@ -6,14 +6,26 @@ namespace NitroApex.Core
 {
     public enum SupercarId
     {
+        // Class D (Starter & Street Performance)
+        NISSAN_370Z_NISMO,
+        TOYOTA_GR_SUPRA,
+        PORSCHE_718_GT4,
         NISSAN_GTR_NISMO,
+        // Class C (Sport Exotics)
+        AUDI_R8_V10,
+        AMG_GT_BLACK,
         PORSCHE_911_GT3_RS,
         LAMBORGHINI_HURACAN,
-        MCLAREN_P1_GTR,
+        // Class B (Supercars)
+        FERRARI_296_GTB,
+        MCLAREN_765LT,
+        LAMBORGHINI_REVUELTO,
         FERRARI_SF90,
+        // Class A (Apex Hypercars)
+        MCLAREN_P1_GTR,
+        ASTON_MARTIN_VALKYRIE,
         BUGATTI_CHIRON_SS,
-        KOENIGSEGG_JESKO,
-        ASTON_MARTIN_VALKYRIE
+        KOENIGSEGG_JESKO
     }
 
     public enum CarClass
@@ -21,8 +33,15 @@ namespace NitroApex.Core
         D,
         C,
         B,
-        A,
-        S
+        A
+    }
+
+    public enum BodyArchetype
+    {
+        SPORT_COUPE,
+        MID_EXOTIC,
+        TRACK_GT,
+        HYPER_AERO
     }
 
     public enum EngineType
@@ -83,6 +102,7 @@ namespace NitroApex.Core
 
     public enum AppScreen
     {
+        LANDING,
         HOME,
         GARAGE,
         TRACK_SELECT,
@@ -192,6 +212,7 @@ namespace NitroApex.Core
         public TaillightStyle taillightStyle;
         public bool dualExhaustSplit;
         public bool quadCenterExhaust;
+        public BodyArchetype archetype;
     }
 
     [Serializable]
@@ -210,6 +231,8 @@ namespace NitroApex.Core
         public float dragCoeff;
         public EngineType engineType;
         public int unlockPrice;
+        public int unlockAdCount;
+        public int unlockAdDurationSec;
         public int defaultPaintArgb;
         public int defaultUnderglowArgb;
         public SupercarVisualParams visual;
@@ -218,6 +241,16 @@ namespace NitroApex.Core
         public float EffectiveAccel(CarUpgradeState up) => accelRating * (1f + up.accelLevel * 0.04f);
         public float EffectiveHandling(CarUpgradeState up) => handlingRating * (1f + up.handlingLevel * 0.04f);
         public float EffectiveNitro(CarUpgradeState up) => nitroRating * (1f + up.nitroLevel * 0.05f);
+
+        public int PerformanceRank(CarUpgradeState up)
+        {
+            var u = up ?? new CarUpgradeState();
+            float raw = EffectiveTopSpeedKmh(u) * 2.1f
+                        + EffectiveAccel(u) * 5.2f
+                        + EffectiveHandling(u) * 4.6f
+                        + EffectiveNitro(u) * 3.8f;
+            return Mathf.RoundToInt(raw);
+        }
     }
 
     [Serializable]
@@ -414,6 +447,13 @@ namespace NitroApex.Core
         public long value;
     }
 
+    [Serializable]
+    public class CarAdProgressEntry
+    {
+        public string carId;
+        public int watchedCount;
+    }
+
     /// <summary>
     /// JsonUtility-compatible encrypted profile container. Zero device identifiers stored.
     /// </summary>
@@ -422,11 +462,12 @@ namespace NitroApex.Core
     {
         public string playerId = "apex_local";
         public string badge = "APEX";
-        public int credits = 6000;
-        public SupercarId selectedCarId = SupercarId.NISSAN_GTR_NISMO;
+        public int credits = 500;
+        public SupercarId selectedCarId = SupercarId.NISSAN_370Z_NISMO;
         public TrackId selectedTrackId = TrackId.TOKYO_NEON;
         public RaceMode selectedRaceMode = RaceMode.CLASSIC;
         public List<string> unlockedCars = new List<string>();
+        public List<CarAdProgressEntry> carAdProgress = new List<CarAdProgressEntry>();
         public List<CarUpgradeEntry> upgrades = new List<CarUpgradeEntry>();
         public List<CarCustomEntry> customizations = new List<CarCustomEntry>();
         public List<TrackLongEntry> bestTimesMs = new List<TrackLongEntry>();
@@ -447,6 +488,39 @@ namespace NitroApex.Core
         {
             string key = carId.ToString();
             if (!unlockedCars.Contains(key)) unlockedCars.Add(key);
+        }
+
+        public int GetCarAdsWatched(SupercarId carId)
+        {
+            if (carAdProgress == null) return 0;
+            string key = carId.ToString();
+            for (int i = 0; i < carAdProgress.Count; i++)
+                if (carAdProgress[i].carId == key) return Mathf.Max(0, carAdProgress[i].watchedCount);
+            return 0;
+        }
+
+        public int IncrementCarAdsWatched(SupercarId carId)
+        {
+            if (carAdProgress == null) carAdProgress = new List<CarAdProgressEntry>();
+            string key = carId.ToString();
+            for (int i = 0; i < carAdProgress.Count; i++)
+            {
+                if (carAdProgress[i].carId == key)
+                {
+                    carAdProgress[i].watchedCount++;
+                    return carAdProgress[i].watchedCount;
+                }
+            }
+            var entry = new CarAdProgressEntry { carId = key, watchedCount = 1 };
+            carAdProgress.Add(entry);
+            return 1;
+        }
+
+        public void ResetCarAdsWatched(SupercarId carId)
+        {
+            if (carAdProgress == null) return;
+            string key = carId.ToString();
+            carAdProgress.RemoveAll(e => e != null && e.carId == key);
         }
 
         public CarUpgradeState GetUpgrade(SupercarId carId)
@@ -562,23 +636,43 @@ namespace NitroApex.Core
             switch (carClass)
             {
                 case CarClass.D: baseCost = 500; break;
-                case CarClass.C: baseCost = 900; break;
-                case CarClass.B: baseCost = 1400; break;
-                case CarClass.A: baseCost = 2200; break;
-                default: baseCost = 3400; break;
+                case CarClass.C: baseCost = 1000; break;
+                case CarClass.B: baseCost = 1800; break;
+                default: baseCost = 3000; break;
             }
             return baseCost + currentLevel * (baseCost / 2);
+        }
+
+        /// <summary>
+        /// Mandatory non-skippable ad duration (30s or 60s) for upgrading a car stat.
+        /// Higher-class and higher-level (Pro/Max) upgrades require 60s ads.
+        /// </summary>
+        public static int UpgradeAdDurationSec(CarClass carClass, int currentLevel)
+        {
+            if (carClass == CarClass.D || carClass == CarClass.C)
+                return currentLevel >= 3 ? 60 : 30;
+            return currentLevel >= 2 ? 60 : 30;
+        }
+
+        public static float RaceRewardMultiplier(CarClass carClass)
+        {
+            switch (carClass)
+            {
+                case CarClass.D: return 1.0f;
+                case CarClass.C: return 1.4f;
+                case CarClass.B: return 1.9f;
+                default: return 2.5f;
+            }
         }
 
         public static Color ClassColor(CarClass carClass)
         {
             switch (carClass)
             {
-                case CarClass.D: return NitroPalette.HeroCyan;
-                case CarClass.C: return NitroPalette.Emerald;
-                case CarClass.B: return NitroPalette.NitroAmber;
-                case CarClass.A: return NitroPalette.RaceRed;
-                default: return NitroPalette.ShockwaveViolet;
+                case CarClass.D: return NitroPalette.FromHex(0x38BDF8); // Steel Cyan
+                case CarClass.C: return NitroPalette.FromHex(0x10B981); // Emerald
+                case CarClass.B: return NitroPalette.FromHex(0xF59E0B); // Gold Amber
+                default: return NitroPalette.FromHex(0xEF4444);         // Apex Crimson
             }
         }
     }

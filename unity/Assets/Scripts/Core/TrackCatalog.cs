@@ -137,11 +137,11 @@ namespace NitroApex.Core
                 nitroBottles = MakeBottles(len, 14),
                 biome = new BiomeVisuals
                 {
-                    skyZenith = NitroPalette.FromHex(0x040718), skyHorizon = NitroPalette.FromHex(0x1B1442),
-                    sunColor = NitroPalette.FromHex(0x7AE7FF), sunDirection = new Vector3(-0.4f, 0.35f, 0.85f).normalized,
-                    asphaltTint = NitroPalette.FromHex(0x141A29), asphaltWetness = 0.82f,
-                    fogColor = NitroPalette.FromHex(0x121536), fogDensity = 0.0020f,
-                    accentNeon = NitroPalette.NeonCyan, sceneryTheme = SceneryTheme.TOKYO_CYBER
+                    skyZenith = NitroPalette.FromHex(0x0B1528), skyHorizon = NitroPalette.FromHex(0x3D2E3F),
+                    sunColor = NitroPalette.FromHex(0xFFC58A), sunDirection = new Vector3(-0.42f, 0.24f, 0.87f).normalized,
+                    asphaltTint = NitroPalette.FromHex(0x282C34), asphaltWetness = 0.88f,
+                    fogColor = NitroPalette.FromHex(0x1E2232), fogDensity = 0.0014f,
+                    accentNeon = NitroPalette.FromHex(0x38BDF8), sceneryTheme = SceneryTheme.TOKYO_CYBER
                 }
             };
         }
@@ -252,10 +252,10 @@ namespace NitroApex.Core
                 nitroBottles = MakeBottles(len, 14),
                 biome = new BiomeVisuals
                 {
-                    skyZenith = NitroPalette.FromHex(0x09162B), skyHorizon = NitroPalette.FromHex(0x264D73),
-                    sunColor = NitroPalette.FromHex(0xFFE7B8), sunDirection = new Vector3(0.45f, 0.36f, 0.82f).normalized,
-                    asphaltTint = NitroPalette.FromHex(0x17202E), asphaltWetness = 0.72f,
-                    fogColor = NitroPalette.FromHex(0x142A40), fogDensity = 0.0018f,
+                    skyZenith = NitroPalette.FromHex(0x1E406B), skyHorizon = NitroPalette.FromHex(0xDFAA7E),
+                    sunColor = NitroPalette.FromHex(0xFFE4B5), sunDirection = new Vector3(0.45f, 0.32f, 0.83f).normalized,
+                    asphaltTint = NitroPalette.FromHex(0x2A2D33), asphaltWetness = 0.55f,
+                    fogColor = NitroPalette.FromHex(0x6E6B73), fogDensity = 0.0011f,
                     accentNeon = NitroPalette.GoldStar, sceneryTheme = SceneryTheme.MONACO_MARINA
                 }
             };

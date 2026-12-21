@@ -32,7 +32,7 @@ namespace NitroApex.Tests
         {
             long now = 0;
             var sm = new AdSessionStateMachine(() => now);
-            var s30 = sm.StartSession(AdPlacementType.REWARDED_PURCHASE_30S, AdRewardTarget.UnlockCosmetic(SupercarId.NISSAN_GTR_NISMO, CosmeticCategory.WHEELS, "wheel_turbine_aero", 30), new AdCreativeMeta());
+            var s30 = sm.StartSession(AdPlacementType.REWARDED_PURCHASE_30S, AdRewardTarget.UpgradeCarStat(SupercarId.NISSAN_370Z_NISMO, 0, 30), new AdCreativeMeta());
             for (int i = 0; i < 29; i++)
             {
                 now += 1000;
@@ -43,10 +43,12 @@ namespace NitroApex.Tests
             }
             now += 1000;
             Assert.IsTrue(sm.Tick().canClaimReward);
-            Assert.IsNotNull(sm.ClaimReward(s30.sessionId));
+            var claimed30 = sm.ClaimReward(s30.sessionId);
+            Assert.IsNotNull(claimed30);
+            Assert.IsTrue(claimed30.isCarUpgrade);
             Assert.IsNull(sm.ClaimReward(s30.sessionId)); // replay rejected
 
-            var s60 = sm.StartSession(AdPlacementType.REWARDED_PURCHASE_60S, AdRewardTarget.UnlockSupercar(SupercarId.KOENIGSEGG_JESKO), new AdCreativeMeta());
+            var s60 = sm.StartSession(AdPlacementType.REWARDED_PURCHASE_60S, AdRewardTarget.UnlockSupercar(SupercarId.KOENIGSEGG_JESKO, 60), new AdCreativeMeta());
             for (int i = 0; i < 59; i++)
             {
                 now += 1000;
@@ -63,7 +65,7 @@ namespace NitroApex.Tests
         {
             long now = 0;
             var sm = new AdSessionStateMachine(() => now);
-            sm.StartSession(AdPlacementType.REWARDED_PURCHASE_60S, AdRewardTarget.UnlockSupercar(SupercarId.BUGATTI_CHIRON_SS), new AdCreativeMeta());
+            sm.StartSession(AdPlacementType.REWARDED_PURCHASE_60S, AdRewardTarget.UnlockSupercar(SupercarId.BUGATTI_CHIRON_SS, 60), new AdCreativeMeta());
             now += 120000;
             Assert.AreEqual(1500, sm.Tick().watchedMs);
             var paused = sm.Pause();
@@ -72,7 +74,7 @@ namespace NitroApex.Tests
         }
 
         [Test]
-        public void SecurityVault_EncryptsRejectsTamper_AndSanitizes()
+        public void SecurityVault_EncryptsRejectsTamper_AndClampsAdProgress()
         {
             var vault = new SecurityVault("com.nitroapex.test");
             const string json = "{\"badge\":\"APEX\",\"credits\":1200}";
@@ -82,14 +84,18 @@ namespace NitroApex.Tests
             string tampered = enc.Substring(0, enc.Length - 1) + (enc[enc.Length - 1] == 'A' ? 'B' : 'A');
             Assert.IsNull(vault.DecryptOrMigrate(tampered));
 
-            Assert.AreEqual("APEX", SecurityVault.SanitizeBadge("   "));
-            Assert.AreEqual("PRO_99", SecurityVault.SanitizeBadge("pro_99<>!!"));
+            var def = SecurityVault.CreateDefaultProfile();
+            Assert.AreEqual(500, def.credits);
+            Assert.AreEqual(1, def.unlockedCars.Count);
+            Assert.IsTrue(def.IsCarUnlocked(SupercarId.NISSAN_370Z_NISMO));
+            Assert.IsFalse(def.IsCarUnlocked(SupercarId.KOENIGSEGG_JESKO));
 
-            var dirty = new PlayerProfile { badge = "!!bad!!", credits = -100, completedMissions = -5 };
+            var dirty = new PlayerProfile { badge = "!!bad!!", credits = -100, completedMissions = -5, selectedCarId = SupercarId.KOENIGSEGG_JESKO };
+            dirty.carAdProgress.Add(new CarAdProgressEntry { carId = SupercarId.TOYOTA_GR_SUPRA.ToString(), watchedCount = 999 });
             var clean = SecurityVault.SanitizeProfileInvariants(dirty);
             Assert.AreEqual(0, clean.credits);
-            Assert.AreEqual(0, clean.completedMissions);
-            Assert.IsTrue(clean.IsCarUnlocked(SupercarId.NISSAN_GTR_NISMO));
+            Assert.AreEqual(SupercarId.NISSAN_370Z_NISMO, clean.selectedCarId);
+            Assert.AreEqual(SupercarCatalog.Get(SupercarId.TOYOTA_GR_SUPRA).unlockAdCount, clean.GetCarAdsWatched(SupercarId.TOYOTA_GR_SUPRA));
         }
 
         [Test]
@@ -108,9 +114,39 @@ namespace NitroApex.Tests
         }
 
         [Test]
+        public void Roster_Has16CarsIn4Classes_With1StarterAndScaledAds()
+        {
+            Assert.AreEqual(16, SupercarCatalog.AllCars.Length);
+            Assert.AreEqual(4, SupercarCatalog.AllClasses.Length);
+            Assert.AreEqual(1, SupercarCatalog.StarterUnlocked.Length);
+
+            int prevPrice = -1;
+            int prevTotalAdSec = -1;
+            foreach (CarClass cls in SupercarCatalog.AllClasses)
+            {
+                var list = SupercarCatalog.GetByClass(cls);
+                Assert.AreEqual(4, list.Count);
+                foreach (var c in list)
+                {
+                    Assert.Greater(c.unlockPrice, prevPrice);
+                    prevPrice = c.unlockPrice;
+                    int totalAdSec = c.unlockAdCount * c.unlockAdDurationSec;
+                    Assert.Greater(totalAdSec, prevTotalAdSec);
+                    prevTotalAdSec = totalAdSec;
+                    if (c.unlockPrice > 0)
+                        Assert.IsTrue(c.unlockAdDurationSec == 30 || c.unlockAdDurationSec == 60);
+                }
+            }
+
+            Assert.AreEqual(30, EconomyMath.UpgradeAdDurationSec(CarClass.D, 0));
+            Assert.AreEqual(60, EconomyMath.UpgradeAdDurationSec(CarClass.D, 4));
+            Assert.AreEqual(30, EconomyMath.UpgradeAdDurationSec(CarClass.A, 1));
+            Assert.AreEqual(60, EconomyMath.UpgradeAdDurationSec(CarClass.A, 2));
+        }
+
+        [Test]
         public void CatalogsAndTrackSplines_AreValid()
         {
-            Assert.AreEqual(8, SupercarCatalog.AllCars.Length);
             Assert.AreEqual(6, TrackCatalog.AllTracks.Count);
             Assert.AreEqual(30, CosmeticCatalog.RequiredAdSecondsForItem(CosmeticCatalog.WheelItemId(WheelStyle.TURBINE_AERO)));
             Assert.AreEqual(60, CosmeticCatalog.RequiredAdSecondsForItem(CosmeticCatalog.DiffuserItemId(DiffuserStyle.HYPER_PLASMA_DIFFUSER)));

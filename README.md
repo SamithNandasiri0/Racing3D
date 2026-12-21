@@ -34,11 +34,13 @@ Listens on port `8080` by default (`PORT` env var supported). On the Android emu
 
 ## Unity 6.7 URP 3D Edition (`unity/`)
 An upgraded **Unity `6000.7.1f1` URP 3D** edition lives alongside the native Android app in `unity/`, reusing the same `server/server.js` WebSocket/REST multiplayer backend.
-- **Rendering & Art**: Custom URP HLSL clearcoat/chrome/chameleon supercar shader (`Universal Render Pipeline/NitroSupercar`), custom procedural skybox (`NitroApex/Skybox`), ACES Filmic post-processing (`Bloom`, `Tonemapping`, `Vignette`, `ColorAdjustments`), lofted wedge supercar body + teardrop canopy, radial glow particles/underglow, and wet asphalt URP Lit track ribbons across all 6 biomes.
+- **16 Supercars in 4 Classes (`D`, `C`, `B`, `A`)**: 4 cars per class ordered by performance (`370Z`, `Supra`, `718 GT4`, `GT-R` → `R8 V10`, `AMG GT`, `GT3 RS`, `Huracan` → `296 GTB`, `765LT`, `Revuelto`, `SF90 XX` → `P1 GTR`, `Valkyrie`, `Chiron SS`, `Jesko`). **Only 1 starter car** (`Nissan 370Z NISMO`, `500 PTS`) is unlocked at the start.
+- **Points + Value-Scaled Ad Unlocks & Mandatory Ad Upgrades**: Unlock additional cars by collecting **Points (`PTS`)** from class-matched races **or** watching value-scaled **non-skippable rewarded ads** (`2 × 30s` up to `16 × 60s`, progress persisted & tamper-clamped in `SecurityVault`). Car stat upgrades (`TOP SPEED`, `ACCELERATION`, `HANDLING`, `NITRO`, levels `0–5`) strictly require non-skippable **`30s`/`60s`** ads (`EconomyMath.UpgradeAdDurationSec`).
+- **Landing Page & Realistic PBR Graphics**: Cinematic Landing Page showcasing the flagship `Koenigsegg Jesko` inside an enclosed architectural showroom with overhead softbox lighting and real-time `ReflectionProbe`. Procedural mipmapped PBR textures (`ProceduralTextureLibrary`: asphalt + Sobel normal + wet puddles, red/white FIA kerbs, corrugated Armco steel guardrails, 2×2 carbon twill, honed concrete studio floor, lit glass skyscrapers, cross-drilled brake rotors, contact shadow), upgraded clearcoat shader (`GlossyEnvironmentReflection`), volumetric fBM cloud skybox, 18-station sculpted cars with flared wheel arches/multi-spoke rims/painted calipers, URP HDR + MSAA + ACES Filmic + physical Bloom.
 - **Privacy & Ads**: Created with `--no-cloud` (no Unity Developer Data), strips `com.google.android.gms.permission.AD_ID` via `tools:node="remove"`, sets `allowBackup="false"`, encrypts local profiles via AES-256-CBC + HMAC-SHA256 (`SecurityVault`), uses generic `User-Agent: NitroApex3D/1.0`, and enforces `10s` skippable post-mission interstitials plus strictly non-skippable `30s`/`60s` rewarded unlocks (`AdSessionStateMachine`).
 - **Build & Test (Unity CLI)**:
   ```powershell
-  # EditMode unit tests (6/6 passing)
+  # EditMode unit tests (7/7 passing)
   unity test unity --mode EditMode --output unity/Logs/editmode-results.xml
 
   # Android IL2CPP APK build (output: unity/Builds/Android/NitroApex3D_Unity.apk)

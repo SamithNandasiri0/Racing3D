@@ -175,3 +175,37 @@ Captures inspected: [01_home_v3.png](file:///c:/Projects/Android_Apps/Racing3D/u
 | `feedback_visibility` | `3/5` | **`4/5`** | Live `24K` gold paint + violet light + plasma diffuser preview in Garage; green perfect-nitro bar, dual exhaust cones, soft radial sparks, and boost pad pop clearly in Race |
 
 > **Note**: On-device Android runtime testing was not executed in this environment because no physical Android device or emulator is attached.
+
+---
+
+## 9. Photorealistic PBR Graphics, 16-Car 4-Class System, Landing Page & Mandatory Ad Upgrades
+
+### Key Upgrades Delivered
+- **16 Supercars Across 4 Classes (`D`, `C`, `B`, `A` — 4 cars each)**: Strictly **1 starter car unlocked** (`Nissan 370Z NISMO`, starting `500 PTS`). Other cars unlock via collected **Points (`PTS`)** from class-matched races OR strictly increasing value-scaled **non-skippable ads** (`2 × 30s = 60s` for `Toyota GR Supra` up to `16 × 60s = 960s` for `Koenigsegg Jesko`), with `carAdProgress` persisted and tamper-clamped inside `SecurityVault`.
+- **Mandatory Ad-Based Car Upgrades**: `TOP SPEED`, `ACCELERATION`, `HANDLING`, and `NITRO SYSTEM` (levels `0–5`) strictly launch non-skippable rewarded ads (`30s` standard, `60s` Pro/Max via `EconomyMath.UpgradeAdDurationSec`) with zero free or points-bypass path.
+- **Cinematic Landing Page & Architectural Studio Showroom**: Added `AppScreen.LANDING` showcasing the flagship `Koenigsegg Jesko` inside an enclosed dark architectural studio (honed concrete floor, slate turntable with aluminum trim, 12 columns, solid perimeter walls + ceiling, 3 overhead HDR softbox light strips, balanced key/fill/rim lights, and real-time `ReflectionProbe` baking studio reflections onto curved clearcoat paint & obsidian glass).
+- **Photorealistic PBR Pipeline**:
+  - `ProceduralTextureLibrary.cs`: mipmapped procedural albedo/normal/metallic-smoothness/emissive maps for wet asphalt + painted lane markings, weathered red/white FIA kerbs, corrugated galvanized Armco steel guardrails, 2×2 carbon twill, honed concrete studio floor, lit architectural glass skyscraper curtain walls, cross-drilled brake rotors, and elliptical AO contact shadow.
+  - `NitroSupercarURP.shader`: upgraded to `GlossyEnvironmentReflection` (real-time `ReflectionProbe`/skybox reflections), Schlick Fresnel clearcoat, ground AO, and subtle micro-flake shimmer.
+  - `NitroSkybox.shader`: layered fBM clouds, Rayleigh/Mie horizon scattering, crisp solar disc halo, and dusk stars.
+  - `ProceduralSupercarBuilder.cs`: 18-station sculpted aerodynamic bodies tailored per `BodyArchetype` (`SPORT_COUPE`, `MID_EXOTIC`, `TRACK_GT`, `HYPER_AERO`), flared curved wheel arches clearing deep-dish multi-spoke alloy rims + cross-drilled brake rotors + painted brake calipers, obsidian glass greenhouse, wing mirrors, and recessed projector LED headlights.
+  - `ProceduralTrackBuilder.cs`: textured wet asphalt ribbons, FIA kerbs, Armco steel guardrails, spaced highway streetlights, dark steel overhead gantries, and lit skyscraper skylines with aviation warning beacons.
+
+### Automated Verification & Build Proof
+| Check | Result | Evidence |
+| :--- | :--- | :--- |
+| **Unity EditMode Tests** | **7 / 7 PASSED** (exit `0`) | [editmode-results.xml](file:///c:/Projects/Android_Apps/Racing3D/unity/Logs/editmode-results.xml) — includes `Roster_Has16CarsIn4Classes_With1StarterAndScaledAds` verifying 16 cars, 4×4 classes, 1 starter, strictly increasing total ad watch time, and upgrade durations (`30s`/`60s`) |
+| **Unity Editor Console** | **0 errors** (`counts: {"error":0,"warn":38,"log":1}`) | Closed gracefully (`pid: 28308`, `autoTick: false`); remaining warnings are non-fatal `UAL0010`/`UAL0013` static-cleanup, `UAC1001` serialization, and `UAC0009` notices |
+| **Final Android IL2CPP APK Build** | **PASSED** (exit `0`, `0` editor/build errors, `4m 26s`) | [NitroApex3D_Unity.apk](file:///c:/Projects/Android_Apps/Racing3D/unity/Builds/Android/NitroApex3D_Unity.apk) — **`35,855,076` bytes** (`~34.19 MB`), provenance [NitroApex3D_Unity.provenance.json](file:///c:/Projects/Android_Apps/Racing3D/unity/Builds/Android/NitroApex3D_Unity.provenance.json) (`3,634` bytes) |
+
+### Visual Scorecard (Final v6/v7 Captures)
+Captures inspected: [00_landing_v6.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/00_landing_v6.png), [03_race_v6.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/03_race_v6.png), [01_home_v7.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/01_home_v7.png), [02_garage_v7.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/02_garage_v7.png).
+
+| Axis | Score | Evidence |
+| :--- | :---: | :--- |
+| `palette_discipline` | **`4/5`** | Realistic metallic paints, honed concrete studio, obsidian glass, and restrained steel-cyan/emerald/amber/crimson class colors |
+| `style_uniformity` | **`4/5`** | Cohesive motorsport showroom & dusk expressway look across cars, studio, FIA kerbs, guardrails, lit glass skyscrapers, and UI |
+| `lighting_depth` | **`4/5`** | URP HDR + 4× MSAA + ACES + physical Bloom + real-time `ReflectionProbe` studio reflections + atmospheric dusk fog |
+| `silhouette` | **`4/5`** | 18-station sculpted bodies with curved wheel arches clearing multi-spoke rims, brake rotors, and crimson calipers with zero black poke-through |
+| `ui_intentionality` | **`4/5`** | Cinematic Landing Page, Class `D/C/B/A` Home screen with spec bars & Points/Ad unlock cards, and Garage `UPGRADE` studio with mandatory `30s`/`60s` ad cards |
+| `feedback_visibility` | **`4/5`** | Instant affordability highlight (`3,500 PTS`), ad progress counter (`0/2 WATCHED`), 5-pip upgrade level meters, and live HUD (`328 KM/H`, `P1/6`, `L1/2`) |

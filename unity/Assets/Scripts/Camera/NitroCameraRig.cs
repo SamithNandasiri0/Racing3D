@@ -27,21 +27,38 @@ namespace NitroApex.CameraSystem
             mode = (CameraMode)(((int)mode + 1) % 3);
         }
 
+        public void UpdateLanding(Transform carTarget, float dt)
+        {
+            if (targetCamera == null || carTarget == null) return;
+            _showroomTargetYaw += dt * 11f;
+            _showroomYaw = Mathf.Lerp(_showroomYaw, _showroomTargetYaw, dt * 4f);
+            _showroomPitch = Mathf.Lerp(_showroomPitch, 8.5f, dt * 4f);
+
+            Quaternion rot = Quaternion.Euler(_showroomPitch, _showroomYaw, 0f);
+            Vector3 pivot = carTarget.position + Vector3.up * 0.42f;
+            Vector3 desiredPos = pivot + rot * (Vector3.back * 6.2f);
+
+            targetCamera.transform.position = Vector3.Lerp(targetCamera.transform.position, desiredPos, dt * 6f);
+            targetCamera.transform.LookAt(pivot + Vector3.up * -0.04f);
+            _currentFov = Mathf.Lerp(_currentFov, 42f, dt * 5f);
+            targetCamera.fieldOfView = _currentFov;
+        }
+
         public void UpdateShowroom(Transform carTarget, bool garageFocus, float dt)
         {
             if (targetCamera == null || carTarget == null) return;
-            _showroomTargetYaw += dt * (garageFocus ? 6f : 14f);
+            _showroomTargetYaw += dt * (garageFocus ? 5f : 10f);
             _showroomYaw = Mathf.Lerp(_showroomYaw, _showroomTargetYaw, dt * 6f);
             _showroomPitch = Mathf.Lerp(_showroomPitch, _showroomTargetPitch, dt * 6f);
 
-            float dist = garageFocus ? 6.2f : 6.9f;
+            float dist = garageFocus ? 5.2f : 5.75f;
             Quaternion rot = Quaternion.Euler(_showroomPitch, _showroomYaw, 0f);
-            Vector3 pivot = carTarget.position + Vector3.up * (garageFocus ? 0.65f : 0.85f);
+            Vector3 pivot = carTarget.position + Vector3.up * (garageFocus ? 0.56f : 0.72f);
             Vector3 desiredPos = pivot + rot * (Vector3.back * dist);
 
             targetCamera.transform.position = Vector3.Lerp(targetCamera.transform.position, desiredPos, dt * 8f);
-            targetCamera.transform.LookAt(pivot + Vector3.up * (garageFocus ? -0.18f : 0.05f));
-            _currentFov = Mathf.Lerp(_currentFov, garageFocus ? 46f : 50f, dt * 6f);
+            targetCamera.transform.LookAt(pivot + Vector3.up * (garageFocus ? -0.14f : 0.04f));
+            _currentFov = Mathf.Lerp(_currentFov, garageFocus ? 41f : 43f, dt * 6f);
             targetCamera.fieldOfView = _currentFov;
         }
 

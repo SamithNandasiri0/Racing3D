@@ -149,7 +149,27 @@ namespace NitroApex.Security
                 profile.UnlockCar(SupercarCatalog.StarterUnlocked[i]);
 
             if (!profile.IsCarUnlocked(profile.selectedCarId))
-                profile.selectedCarId = SupercarId.NISSAN_GTR_NISMO;
+                profile.selectedCarId = SupercarId.NISSAN_370Z_NISMO;
+
+            if (profile.carAdProgress == null) profile.carAdProgress = new List<CarAdProgressEntry>();
+            for (int i = profile.carAdProgress.Count - 1; i >= 0; i--)
+            {
+                var entry = profile.carAdProgress[i];
+                if (entry == null || string.IsNullOrEmpty(entry.carId))
+                {
+                    profile.carAdProgress.RemoveAt(i);
+                    continue;
+                }
+                if (Enum.TryParse(entry.carId, out SupercarId cid))
+                {
+                    var spec = SupercarCatalog.Get(cid);
+                    entry.watchedCount = Mathf.Clamp(entry.watchedCount, 0, Math.Max(0, spec.unlockAdCount));
+                }
+                else
+                {
+                    profile.carAdProgress.RemoveAt(i);
+                }
+            }
 
             if (profile.upgrades == null) profile.upgrades = new List<CarUpgradeEntry>();
             for (int i = 0; i < profile.upgrades.Count; i++)
@@ -185,11 +205,12 @@ namespace NitroApex.Security
             {
                 playerId = "apex_" + Guid.NewGuid().ToString("N").Substring(0, 8),
                 badge = "APEX",
-                credits = 6000,
-                selectedCarId = SupercarId.NISSAN_GTR_NISMO,
+                credits = 500,
+                selectedCarId = SupercarId.NISSAN_370Z_NISMO,
                 selectedTrackId = TrackId.TOKYO_NEON,
                 selectedRaceMode = RaceMode.CLASSIC,
-                unlockedCosmetics = CosmeticCatalog.DefaultUnlockedIds()
+                unlockedCosmetics = CosmeticCatalog.DefaultUnlockedIds(),
+                carAdProgress = new List<CarAdProgressEntry>()
             };
             for (int i = 0; i < SupercarCatalog.StarterUnlocked.Length; i++)
                 p.UnlockCar(SupercarCatalog.StarterUnlocked[i]);

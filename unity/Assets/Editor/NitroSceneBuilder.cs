@@ -37,26 +37,46 @@ namespace NitroApex.EditorTools
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 
-            // 2. Ensure URP Asset has HDR enabled for ACES + Bloom
+            // 2. Ensure URP Assets have HDR, MSAA & high-res shadows enabled for photorealism
             var urpAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urpAsset != null)
             {
                 urpAsset.supportsHDR = true;
-                urpAsset.shadowDistance = 95f;
+                urpAsset.msaaSampleCount = 4;
+                urpAsset.shadowDistance = 120f;
+                urpAsset.shadowCascadeCount = 4;
                 EditorUtility.SetDirty(urpAsset);
+            }
+            var mobileUrp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/Mobile_RPAsset.asset");
+            if (mobileUrp != null)
+            {
+                mobileUrp.supportsHDR = true;
+                mobileUrp.msaaSampleCount = 2;
+                mobileUrp.shadowDistance = 95f;
+                EditorUtility.SetDirty(mobileUrp);
             }
 
             // 3. Create fresh Main Scene
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Warm key directional light
+            // Warm key directional light (golden/studio balance)
             var lightGo = new GameObject("KeyLight");
             var dirLight = lightGo.AddComponent<Light>();
             dirLight.type = LightType.Directional;
-            dirLight.color = NitroPalette.WarmKeyLight;
-            dirLight.intensity = 1.25f;
+            dirLight.color = NitroPalette.FromHex(0xFFF3E2);
+            dirLight.intensity = 1.60f;
             dirLight.shadows = LightShadows.Soft;
-            lightGo.transform.rotation = Quaternion.Euler(40f, 32f, 0f);
+            dirLight.shadowNormalBias = 0.35f;
+            lightGo.transform.rotation = Quaternion.Euler(34f, 36f, 0f);
+
+            // Cool subtle sky rim fill light (no shadow cost)
+            var fillGo = new GameObject("RimFillLight");
+            var fillLight = fillGo.AddComponent<Light>();
+            fillLight.type = LightType.Directional;
+            fillLight.color = NitroPalette.FromHex(0xA6C8FF);
+            fillLight.intensity = 0.42f;
+            fillLight.shadows = LightShadows.None;
+            fillGo.transform.rotation = Quaternion.Euler(18f, -148f, 0f);
 
             // Custom Skybox + Trilight Ambient + Fog
             Shader skyShader = Shader.Find("NitroApex/Skybox");
@@ -96,22 +116,23 @@ namespace NitroApex.EditorTools
             camData.volumeLayerMask = ~0;
             camGo.AddComponent<AudioListener>();
 
-            // Global URP Volume Profile (ACES, Bloom, Vignette, ColorAdjustments)
+            // Global URP Volume Profile (ACES, Physical Bloom, Subtle Vignette, Contrast)
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, ProfilePath);
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             AssetDatabase.AddObjectToAsset(tone, profile);
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.55f);
-            bloom.threshold.Override(1.05f);
+            bloom.intensity.Override(0.35f);
+            bloom.threshold.Override(1.25f);
+            bloom.scatter.Override(0.65f);
             AssetDatabase.AddObjectToAsset(bloom, profile);
             var vig = profile.Add<Vignette>(true);
-            vig.intensity.Override(0.24f);
+            vig.intensity.Override(0.18f);
             AssetDatabase.AddObjectToAsset(vig, profile);
             var colAdj = profile.Add<ColorAdjustments>(true);
-            colAdj.saturation.Override(14f);
-            colAdj.contrast.Override(9f);
+            colAdj.saturation.Override(8f);
+            colAdj.contrast.Override(12f);
             AssetDatabase.AddObjectToAsset(colAdj, profile);
             EditorUtility.SetDirty(profile);
 

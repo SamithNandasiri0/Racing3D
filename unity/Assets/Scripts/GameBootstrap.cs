@@ -10,6 +10,7 @@ using NitroApex.Security;
 using NitroApex.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace NitroApex
 {
@@ -23,7 +24,8 @@ namespace NitroApex
         public MultiplayerClient Multiplayer;
 
         public PlayerProfile Profile { get; private set; }
-        public AppScreen CurrentScreen { get; private set; } = AppScreen.HOME;
+        public AppScreen CurrentScreen { get; private set; } = AppScreen.LANDING;
+        public CarClass ActiveClassFilter { get; private set; } = CarClass.D;
         public SupercarId BrowsingCarId { get; private set; }
         public bool ShowHomeSettings { get; private set; }
         public bool ServerOnline => Multiplayer != null && Multiplayer.serverOnline;
@@ -34,6 +36,18 @@ namespace NitroApex
         {
             get
             {
+                if (CurrentScreen == AppScreen.LANDING)
+                {
+                    var hero = SupercarCatalog.Get(SupercarId.KOENIGSEGG_JESKO);
+                    return new CarCustomization
+                    {
+                        paintArgb = unchecked((int)0xFFDCE3EC),
+                        underglowArgb = unchecked((int)0xFF38BDF8),
+                        wheelStyle = WheelStyle.TURBINE_AERO,
+                        diffuserStyle = DiffuserStyle.GT3_CARBON_DIFFUSER,
+                        lightKitStyle = LightKitStyle.XENON_WHITE
+                    };
+                }
                 var saved = Profile.GetCustomization(BrowsingCarId);
                 return (CurrentScreen == AppScreen.GARAGE && _garagePreview != null) ? _garagePreview : saved;
             }
@@ -46,6 +60,7 @@ namespace NitroApex
         private AdSessionSnapshot _activeAd;
         private CarCustomization _garagePreview;
         private GameObject _showroomRoot;
+        private ReflectionProbe _showroomProbe;
         private SupercarRigRefs _showroomRig;
         private int _nitroTapSeq;
 
@@ -54,7 +69,10 @@ namespace NitroApex
             Application.targetFrameRate = 60;
             _repository = new ProfileRepository();
             Profile = _repository.LoadProfile();
-            BrowsingCarId = Profile.selectedCarId;
+            BrowsingCarId = SupercarId.KOENIGSEGG_JESKO; // Hero showcase on Landing page
+            ActiveClassFilter = SupercarCatalog.Get(Profile.selectedCarId).carClass;
+            CurrentScreen = AppScreen.LANDING;
+
             _adMachine = new AdSessionStateMachine();
             _adAdapter = new ContextualPrivacyAdAdapter();
             _patchManager = new SecurityPatchManager(SecurityPatchManager.DefaultPatchLevel);
@@ -94,6 +112,13 @@ namespace NitroApex
                 _activeAd = _adMachine.Tick();
                 uiManager.UpdateAdOverlay(_activeAd);
                 audioSynth.muted = true;
+                return;
+            }
+
+            if (CurrentScreen == AppScreen.LANDING)
+            {
+                if (_showroomRig != null)
+                    cameraRig.UpdateLanding(_showroomRig.transform, dt);
                 return;
             }
 
@@ -161,45 +186,205 @@ namespace NitroApex
         {
             if (_showroomRoot != null) return;
             _showroomRoot = new GameObject("ShowroomStage");
-            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(pedestal.GetComponent<Collider>());
-            pedestal.name = "Turntable";
-            pedestal.transform.SetParent(_showroomRoot.transform, false);
-            pedestal.transform.localPosition = new Vector3(0f, -0.15f, 0f);
-            pedestal.transform.localScale = new Vector3(7.6f, 0.15f, 7.6f);
-            pedestal.GetComponent<Renderer>().sharedMaterial = ProceduralSupercarBuilder.CreateCarMaterial(NitroPalette.Asphalt, NitroPalette.HeroCyan, 0, 0.72f, 0.50f);
+
+            // Honed dark architectural concrete floor
+            Material floorMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            floorMat.SetTexture("_BaseMap", ProceduralTextureLibrary.ShowroomFloorAlbedo());
+            floorMat.SetTexture("_BumpMap", ProceduralTextureLibrary.ShowroomFloorNormal());
+            floorMat.SetTexture("_MetallicGlossMap", ProceduralTextureLibrary.ShowroomFloorMetallicSmoothness());
+            floorMat.EnableKeyword("_NORMALMAP");
+            floorMat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            floorMat.SetTextureScale("_BaseMap", new Vector2(10f, 10f));
+            floorMat.SetTextureScale("_BumpMap", new Vector2(10f, 10f));
+            floorMat.SetTextureScale("_MetallicGlossMap", new Vector2(10f, 10f));
+            floorMat.SetColor("_BaseColor", Color.white);
+            floorMat.SetFloat("_Smoothness", 0.72f);
 
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
             Destroy(floor.GetComponent<Collider>());
             floor.name = "ShowroomFloor";
             floor.transform.SetParent(_showroomRoot.transform, false);
-            floor.transform.localPosition = new Vector3(0f, -0.32f, 0f);
-            floor.transform.localScale = new Vector3(18f, 1f, 18f);
-            floor.GetComponent<Renderer>().sharedMaterial = ProceduralSupercarBuilder.CreateCarMaterial(NitroPalette.DeepShadow, NitroPalette.Curb, 0, 0.65f, 0.35f);
+            floor.transform.localPosition = new Vector3(0f, -0.14f, 0f);
+            floor.transform.localScale = new Vector3(6f, 1f, 6f);
+            floor.GetComponent<Renderer>().sharedMaterial = floorMat;
 
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(ring.GetComponent<Collider>());
-            ring.name = "ShowroomNeonRing";
-            ring.transform.SetParent(_showroomRoot.transform, false);
-            ring.transform.localPosition = new Vector3(0f, -0.22f, 0f);
-            ring.transform.localScale = new Vector3(8.1f, 0.04f, 8.1f);
-            ring.GetComponent<Renderer>().sharedMaterial = ProceduralSupercarBuilder.CreateEmissiveMaterial(NitroPalette.HeroCyan, NitroPalette.HeroCyan * 2.2f);
+            // Sleek brushed dark slate turntable with brushed aluminum trim & subtle warm-white LED edge
+            Material slateMat = ProceduralSupercarBuilder.CreateLitMaterial(new Color(0.065f, 0.072f, 0.088f), 0.78f, 0.25f);
+            Material alumMat = ProceduralSupercarBuilder.CreateLitMaterial(new Color(0.58f, 0.62f, 0.68f), 0.85f, 0.90f);
+            Material studioLedMat = ProceduralSupercarBuilder.CreateEmissiveMaterial(new Color(0.96f, 0.96f, 1.0f), new Color(0.92f, 0.95f, 1.0f) * 2.1f);
+            Material wallMat = ProceduralSupercarBuilder.CreateLitMaterial(new Color(0.055f, 0.062f, 0.076f), 0.28f, 0.12f);
+            Material columnMat = ProceduralSupercarBuilder.CreateLitMaterial(new Color(0.095f, 0.105f, 0.125f), 0.42f, 0.28f);
+
+            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(pedestal.GetComponent<Collider>());
+            pedestal.name = "Turntable";
+            pedestal.transform.SetParent(_showroomRoot.transform, false);
+            pedestal.transform.localPosition = new Vector3(0f, -0.05f, 0f);
+            pedestal.transform.localScale = new Vector3(6.6f, 0.05f, 6.6f);
+            pedestal.GetComponent<Renderer>().sharedMaterial = slateMat;
+
+            var trimRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(trimRing.GetComponent<Collider>());
+            trimRing.name = "TurntableTrim";
+            trimRing.transform.SetParent(_showroomRoot.transform, false);
+            trimRing.transform.localPosition = new Vector3(0f, -0.08f, 0f);
+            trimRing.transform.localScale = new Vector3(6.78f, 0.03f, 6.78f);
+            trimRing.GetComponent<Renderer>().sharedMaterial = alumMat;
+
+            var ledRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(ledRing.GetComponent<Collider>());
+            ledRing.name = "TurntableLed";
+            ledRing.transform.SetParent(_showroomRoot.transform, false);
+            ledRing.transform.localPosition = new Vector3(0f, -0.115f, 0f);
+            ledRing.transform.localScale = new Vector3(6.90f, 0.012f, 6.90f);
+            ledRing.GetComponent<Renderer>().sharedMaterial = ProceduralSupercarBuilder.CreateEmissiveMaterial(new Color(0.68f, 0.74f, 0.84f), new Color(0.55f, 0.65f, 0.82f) * 0.85f);
+
+            // Architectural circular studio backdrop pillars (leaves sky/ceiling clean and moody)
+            int cols = 12;
+            for (int i = 0; i < cols; i++)
+            {
+                float ang = (i / (float)cols) * Mathf.PI * 2f;
+                float r = 13.5f;
+                var col = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(col.GetComponent<Collider>());
+                col.name = "StudioColumn_" + i;
+                col.transform.SetParent(_showroomRoot.transform, false);
+                col.transform.localPosition = new Vector3(Mathf.Sin(ang) * r, 3.6f, Mathf.Cos(ang) * r);
+                col.transform.localRotation = Quaternion.Euler(0f, ang * Mathf.Rad2Deg, 0f);
+                col.transform.localScale = new Vector3(1.1f, 7.6f, 0.7f);
+                col.GetComponent<Renderer>().sharedMaterial = columnMat;
+            }
+
+            // Solid enclosed architectural studio walls (no backface cull gap to skybox!)
+            float wallDist = 17.5f;
+            for (int side = 0; side < 4; side++)
+            {
+                float ang = side * 90f;
+                var w = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(w.GetComponent<Collider>());
+                w.name = "StudioWall_" + side;
+                w.transform.SetParent(_showroomRoot.transform, false);
+                w.transform.localPosition = Quaternion.Euler(0f, ang, 0f) * new Vector3(0f, 4.2f, wallDist);
+                w.transform.localRotation = Quaternion.Euler(0f, ang, 0f);
+                w.transform.localScale = new Vector3(36f, 9.2f, 0.8f);
+                var mr = w.GetComponent<Renderer>();
+                mr.sharedMaterial = wallMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            // Studio ceiling slab so reflections & upper framing read as a true enclosed showroom
+            var ceil = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(ceil.GetComponent<Collider>());
+            ceil.name = "StudioCeiling";
+            ceil.transform.SetParent(_showroomRoot.transform, false);
+            ceil.transform.localPosition = new Vector3(0f, 5.2f, 0f);
+            ceil.transform.localScale = new Vector3(36f, 0.4f, 36f);
+            ceil.GetComponent<Renderer>().sharedMaterial = wallMat;
+
+            // 3 Overhead automotive softbox light strips (create gorgeous reflections on curved car paint!)
+            for (int i = -1; i <= 1; i++)
+            {
+                var panel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(panel.GetComponent<Collider>());
+                panel.name = "SoftboxPanel_" + i;
+                panel.transform.SetParent(_showroomRoot.transform, false);
+                panel.transform.localPosition = new Vector3(i * 2.8f, 4.65f, 0f);
+                panel.transform.localScale = new Vector3(0.95f, 0.08f, 8.2f);
+                panel.GetComponent<Renderer>().sharedMaterial = studioLedMat;
+            }
+
+            // Bright balanced studio key, fill & rim lights
+            var pt1 = new GameObject("StudioKeyPoint");
+            pt1.transform.SetParent(_showroomRoot.transform, false);
+            pt1.transform.localPosition = new Vector3(-4.2f, 3.8f, 4.2f);
+            var l1 = pt1.AddComponent<Light>();
+            l1.type = LightType.Point;
+            l1.color = new Color(1.0f, 0.96f, 0.92f);
+            l1.intensity = 65f;
+            l1.range = 20f;
+
+            var pt2 = new GameObject("StudioRimPoint");
+            pt2.transform.SetParent(_showroomRoot.transform, false);
+            pt2.transform.localPosition = new Vector3(4.5f, 3.0f, -4.0f);
+            var l2 = pt2.AddComponent<Light>();
+            l2.type = LightType.Point;
+            l2.color = new Color(0.80f, 0.90f, 1.0f);
+            l2.intensity = 50f;
+            l2.range = 18f;
+
+            var pt3 = new GameObject("StudioFrontFill");
+            pt3.transform.SetParent(_showroomRoot.transform, false);
+            pt3.transform.localPosition = new Vector3(2.8f, 2.2f, 5.4f);
+            var l3 = pt3.AddComponent<Light>();
+            l3.type = LightType.Point;
+            l3.color = new Color(0.94f, 0.96f, 1.0f);
+            l3.intensity = 42f;
+            l3.range = 16f;
+
+            // Real-time ReflectionProbe capturing overhead softboxes & studio columns onto car clearcoat
+            var probeGo = new GameObject("ShowroomReflectionProbe");
+            probeGo.transform.SetParent(_showroomRoot.transform, false);
+            probeGo.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+            _showroomProbe = probeGo.AddComponent<ReflectionProbe>();
+            _showroomProbe.mode = ReflectionProbeMode.Realtime;
+            _showroomProbe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            _showroomProbe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            _showroomProbe.resolution = 256;
+            _showroomProbe.boxProjection = true;
+            _showroomProbe.size = new Vector3(26f, 10f, 26f);
+            _showroomProbe.intensity = 1.25f;
         }
 
         private void SyncShowroomCar()
         {
             if (_showroomRig != null) Destroy(_showroomRig.gameObject);
             if (_showroomRoot == null) return;
-            _showroomRoot.SetActive(CurrentScreen == AppScreen.HOME || CurrentScreen == AppScreen.GARAGE || CurrentScreen == AppScreen.TRACK_SELECT || CurrentScreen == AppScreen.MULTIPLAYER_LOBBY);
+            bool inStudio = CurrentScreen == AppScreen.LANDING || CurrentScreen == AppScreen.HOME || CurrentScreen == AppScreen.GARAGE || CurrentScreen == AppScreen.TRACK_SELECT || CurrentScreen == AppScreen.MULTIPLAYER_LOBBY;
+            _showroomRoot.SetActive(inStudio);
+            if (!inStudio) return;
+
             var custom = ActiveGarageCustomization;
             _showroomRig = ProceduralSupercarBuilder.BuildSupercar(BrowsingCarId, custom, _showroomRoot.transform);
             _showroomRig.transform.localPosition = Vector3.zero;
             ProceduralTrackBuilder.ApplyBiomeEnvironment(TrackCatalog.Get(Profile.selectedTrackId).biome);
+
+            if (_showroomProbe != null)
+            {
+                _showroomRig.gameObject.SetActive(false);
+                _showroomProbe.RenderProbe();
+                _showroomRig.gameObject.SetActive(true);
+            }
         }
 
         // ---------------------------------------------------------------------
         // Public UI Hooks
         // ---------------------------------------------------------------------
+
+        public void EnterHomeFromLanding()
+        {
+            BrowsingCarId = Profile.selectedCarId;
+            ActiveClassFilter = SupercarCatalog.Get(Profile.selectedCarId).carClass;
+            CurrentScreen = AppScreen.HOME;
+            SyncShowroomCar();
+            uiManager.SetScreen(CurrentScreen);
+            audioSynth.PlayChirp(860f, 0.08f);
+        }
+
+        public void SelectCarClass(CarClass cls)
+        {
+            _garagePreview = null;
+            ActiveClassFilter = cls;
+            BrowsingCarId = SupercarCatalog.FirstInClass(cls);
+            // If current equipped car is in this class, focus on it nicely
+            var list = SupercarCatalog.GetByClass(cls);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].id == Profile.selectedCarId) { BrowsingCarId = list[i].id; break; }
+            }
+            SyncShowroomCar();
+            uiManager.RefreshAllStatic();
+            audioSynth.PlayChirp(780f, 0.05f);
+        }
 
         public void OnShowroomDrag(float dx, float dy) => cameraRig.SetShowroomDrag(dx, dy);
         public void TriggerNitro() { _nitroTapSeq++; audioSynth.PlayChirp(1180f, 0.07f); }
@@ -208,7 +393,7 @@ namespace NitroApex
         public void PrevCar()
         {
             _garagePreview = null;
-            BrowsingCarId = SupercarCatalog.Previous(BrowsingCarId);
+            BrowsingCarId = SupercarCatalog.PreviousInClass(BrowsingCarId);
             if (CurrentScreen == AppScreen.HOME && Profile.IsCarUnlocked(BrowsingCarId))
             {
                 Profile.selectedCarId = BrowsingCarId;
@@ -222,7 +407,7 @@ namespace NitroApex
         public void NextCar()
         {
             _garagePreview = null;
-            BrowsingCarId = SupercarCatalog.Next(BrowsingCarId);
+            BrowsingCarId = SupercarCatalog.NextInClass(BrowsingCarId);
             if (CurrentScreen == AppScreen.HOME && Profile.IsCarUnlocked(BrowsingCarId))
             {
                 Profile.selectedCarId = BrowsingCarId;
@@ -233,11 +418,30 @@ namespace NitroApex
             audioSynth.PlayChirp(740f, 0.05f);
         }
 
-        public void OpenGarage() { ShowHomeSettings = false; _garagePreview = null; CurrentScreen = AppScreen.GARAGE; uiManager.SetScreen(CurrentScreen); SyncShowroomCar(); }
+        public void OpenGarage()
+        {
+            ShowHomeSettings = false;
+            _garagePreview = null;
+            CurrentScreen = AppScreen.GARAGE;
+            uiManager.SetGarageTab(GarageTab.PAINT);
+            uiManager.SetScreen(CurrentScreen);
+            SyncShowroomCar();
+        }
+
+        public void OpenUpgradeGarage()
+        {
+            ShowHomeSettings = false;
+            _garagePreview = null;
+            CurrentScreen = AppScreen.GARAGE;
+            uiManager.SetGarageTab(GarageTab.UPGRADE);
+            uiManager.SetScreen(CurrentScreen);
+            SyncShowroomCar();
+        }
+
         public void OpenTracks() { ShowHomeSettings = false; CurrentScreen = AppScreen.TRACK_SELECT; uiManager.SetScreen(CurrentScreen); }
         public void OpenLobby() { ShowHomeSettings = false; CurrentScreen = AppScreen.MULTIPLAYER_LOBBY; uiManager.SetScreen(CurrentScreen); if (Profile.connectionMode == ConnectionMode.ONLINE) Multiplayer.RefreshServerHealthAndPatch(); }
         public void ToggleHomeSettings() { ShowHomeSettings = !ShowHomeSettings; uiManager.SetScreen(CurrentScreen); }
-        public void ReturnHome() { ShowHomeSettings = false; _garagePreview = null; raceManager.Cleanup(); BrowsingCarId = Profile.selectedCarId; CurrentScreen = AppScreen.HOME; SyncShowroomCar(); uiManager.SetScreen(CurrentScreen); }
+        public void ReturnHome() { ShowHomeSettings = false; _garagePreview = null; raceManager.Cleanup(); BrowsingCarId = Profile.selectedCarId; ActiveClassFilter = SupercarCatalog.Get(Profile.selectedCarId).carClass; CurrentScreen = AppScreen.HOME; SyncShowroomCar(); uiManager.SetScreen(CurrentScreen); }
         public void SelectTrack(TrackId id) { Profile.selectedTrackId = id; _repository.SaveProfile(Profile); SyncShowroomCar(); uiManager.RefreshAllStatic(); }
         public void SelectMode(RaceMode mode) { Profile.selectedRaceMode = mode; _repository.SaveProfile(Profile); uiManager.RefreshAllStatic(); }
         public void QuickMatch() => Multiplayer.QuickMatch(Profile.selectedTrackId, Profile.selectedRaceMode);
@@ -263,6 +467,8 @@ namespace NitroApex
         {
             ShowHomeSettings = false;
             _garagePreview = null;
+            if (!Profile.IsCarUnlocked(Profile.selectedCarId))
+                Profile.selectedCarId = SupercarId.NISSAN_370Z_NISMO;
             if (_showroomRoot != null) _showroomRoot.SetActive(false);
             var track = TrackCatalog.Get(Profile.selectedTrackId);
             var up = Profile.GetUpgrade(Profile.selectedCarId);
@@ -307,7 +513,7 @@ namespace NitroApex
         }
 
         // ---------------------------------------------------------------------
-        // Garage Customizer (Live 3D Preview + 30s / 60s Ad Unlocks)
+        // Garage Customizer (Live 3D Preview + Mandatory 30s / 60s Ad Unlocks)
         // ---------------------------------------------------------------------
 
         public void SelectPaint(int argb)
@@ -355,20 +561,20 @@ namespace NitroApex
             ProceduralSupercarBuilder.ApplyCustomization(_showroomRig, baseC);
         }
 
+        /// <summary>
+        /// Mandatory non-skippable ad upgrade: 30s for standard upgrades, 60s for high-value Pro/Max levels.
+        /// No free or points-bypass upgrade path exists.
+        /// </summary>
         public void UpgradeCurrentCar(int statIndex)
         {
-            if (!Profile.IsCarUnlocked(BrowsingCarId)) return;
+            if (_activeAd != null || !Profile.IsCarUnlocked(BrowsingCarId)) return;
             var spec = SupercarCatalog.Get(BrowsingCarId);
             var u = Profile.GetUpgrade(BrowsingCarId);
             int lv = statIndex == 0 ? u.speedLevel : statIndex == 1 ? u.accelLevel : statIndex == 2 ? u.handlingLevel : u.nitroLevel;
             if (lv >= 5) return;
-            int cost = EconomyMath.UpgradeCost(spec.carClass, lv);
-            if (Profile.credits < cost) return;
-            Profile.credits -= cost;
-            if (statIndex == 0) u.speedLevel++; else if (statIndex == 1) u.accelLevel++; else if (statIndex == 2) u.handlingLevel++; else u.nitroLevel++;
-            _repository.SaveProfile(Profile);
-            uiManager.RefreshAllStatic();
-            audioSynth.PlayChirp(1050f, 0.08f);
+            int reqSec = EconomyMath.UpgradeAdDurationSec(spec.carClass, lv);
+            StartAd(reqSec >= 60 ? AdPlacementType.REWARDED_PURCHASE_60S : AdPlacementType.REWARDED_PURCHASE_30S,
+                AdRewardTarget.UpgradeCarStat(BrowsingCarId, statIndex, reqSec));
         }
 
         public void UnlockOrSelectCar()
@@ -383,8 +589,10 @@ namespace NitroApex
             {
                 Profile.credits -= spec.unlockPrice;
                 Profile.UnlockCar(BrowsingCarId);
+                Profile.ResetCarAdsWatched(BrowsingCarId);
                 Profile.selectedCarId = BrowsingCarId;
                 _repository.SaveProfile(Profile);
+                audioSynth.PlayChirp(1120f, 0.10f);
             }
             uiManager.RefreshAllStatic();
         }
@@ -407,7 +615,10 @@ namespace NitroApex
         public void WatchAdForCurrentSupercar()
         {
             if (_activeAd != null || Profile.IsCarUnlocked(BrowsingCarId)) return;
-            StartAd(AdPlacementType.REWARDED_PURCHASE_60S, AdRewardTarget.UnlockSupercar(BrowsingCarId));
+            var spec = SupercarCatalog.Get(BrowsingCarId);
+            int reqSec = spec.unlockAdDurationSec >= 60 ? 60 : 30;
+            StartAd(reqSec >= 60 ? AdPlacementType.REWARDED_PURCHASE_60S : AdPlacementType.REWARDED_PURCHASE_30S,
+                AdRewardTarget.UnlockSupercar(BrowsingCarId, reqSec));
         }
 
         // ---------------------------------------------------------------------
@@ -445,10 +656,24 @@ namespace NitroApex
         private void ApplyAdReward(AdRewardTarget reward)
         {
             Profile.adsWatchedCount++;
-            if (reward.isSupercarUnlock)
+            if (reward.isCarUpgrade)
             {
-                Profile.UnlockCar(reward.carId);
-                Profile.selectedCarId = reward.carId;
+                var u = Profile.GetUpgrade(reward.carId);
+                if (reward.upgradeStatIndex == 0 && u.speedLevel < 5) u.speedLevel++;
+                else if (reward.upgradeStatIndex == 1 && u.accelLevel < 5) u.accelLevel++;
+                else if (reward.upgradeStatIndex == 2 && u.handlingLevel < 5) u.handlingLevel++;
+                else if (reward.upgradeStatIndex == 3 && u.nitroLevel < 5) u.nitroLevel++;
+            }
+            else if (reward.isSupercarUnlock)
+            {
+                var spec = SupercarCatalog.Get(reward.carId);
+                int watched = Profile.IncrementCarAdsWatched(reward.carId);
+                if (watched >= spec.unlockAdCount)
+                {
+                    Profile.UnlockCar(reward.carId);
+                    Profile.selectedCarId = reward.carId;
+                    Profile.ResetCarAdsWatched(reward.carId);
+                }
             }
             else if (!reward.isPostMissionContinue && !string.IsNullOrEmpty(reward.itemId))
             {

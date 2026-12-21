@@ -11,6 +11,15 @@ using UnityEngine.UI;
 
 namespace NitroApex.UI
 {
+    public enum GarageTab
+    {
+        UPGRADE,
+        PAINT,
+        WHEELS,
+        DIFFUSER,
+        LIGHTS
+    }
+
     public class NitroUIManager : MonoBehaviour
     {
         public GameBootstrap bootstrap;
@@ -18,6 +27,7 @@ namespace NitroApex.UI
         private Font _font;
         private RectTransform _root;
 
+        private GameObject _landingPanel;
         private GameObject _homePanel;
         private GameObject _garagePanel;
         private GameObject _tracksPanel;
@@ -27,23 +37,40 @@ namespace NitroApex.UI
         private GameObject _resultsPanel;
         private GameObject _adPanel;
 
-        // Dynamic references updated per frame / state change
-        private Text _homeCredits, _homeCarCode, _homeCarClass, _homeStars, _homeMissions, _homeOnlineLabel;
+        // Home dynamic refs
+        private Text _homeCredits, _homeStars, _homeMissions, _homeOnlineLabel;
         private Image _homeOnlineDot;
-        private Text _garageCredits, _garageCarCode, _garageClass;
+        private readonly Button[] _homeClassBtns = new Button[4];
+        private readonly Text[] _homeClassCounts = new Text[4];
+        private readonly Image[] _homeClassBars = new Image[4];
+        private Text _homeCarClass, _homeCarName, _homeCarRank, _homeCarStatus;
+        private readonly Image[] _homeStatFills = new Image[4];
+        private readonly Text[] _homeStatVals = new Text[4];
+        private GameObject _homeUnlockCard;
+        private Text _homeUnlockPtsText, _homeUnlockAdText, _homeUnlockAdSub;
+        private Button _homeUnlockPtsBtn;
+
+        // Garage dynamic refs
+        private Text _garageCredits, _garageCarName, _garageClass, _garageRank;
+        private readonly Button[] _garageClassBtns = new Button[4];
+        private readonly Image[] _garageClassBars = new Image[4];
         private RectTransform _garageItemsRow;
         private GameObject _garageAdUnlockBtn;
         private Text _garageAdUnlockLabel;
         private GameObject _garageCarAdBtn;
+        private Text _garageCarAdLabel;
         private Text _garageCarActionLabel;
-        private CosmeticCategory _garageTab = CosmeticCategory.PAINT;
+        private Button _garageCarActionBtn;
+        private GarageTab _garageTab = GarageTab.UPGRADE;
+
+        // Race / Ad / Pause / Results refs
         private Text _hudSpeed, _hudRank, _hudLap, _hudTime, _hudCountdown, _hudModeBadge;
         private Image _hudNitroFill;
         private Text _pausePatchLabel;
         private Image _pauseShieldIcon;
         private Text _resultsRank, _resultsTime, _resultsCoins, _resultsStars, _resultsStats;
         private Text _lobbyStatus;
-        private Text _adTimerText, _adCodeText, _adActionLabel;
+        private Text _adTimerText, _adCodeText, _adContextText, _adActionLabel, _adBadgeText;
         private Image _adProgressFill;
         private Button _adActionBtn, _adAbandonBtn;
         private GameObject _adForfeitModal;
@@ -65,7 +92,7 @@ namespace NitroApex.UI
             var canvasGo = new GameObject("NitroCanvas");
             canvasGo.transform.SetParent(transform, false);
             _canvas = canvasGo.AddComponent<Canvas>();
-            _canvas.renderMode = RenderMode.ScreenSpaceCamera; // Ensures GameView captures include UI
+            _canvas.renderMode = RenderMode.ScreenSpaceCamera;
             _canvas.worldCamera = uiCamera;
             _canvas.planeDistance = 1.0f;
             _canvas.sortingOrder = 10;
@@ -77,6 +104,7 @@ namespace NitroApex.UI
             canvasGo.AddComponent<GraphicRaycaster>();
             _root = canvasGo.GetComponent<RectTransform>();
 
+            BuildLandingPanel();
             BuildHomePanel();
             BuildGaragePanel();
             BuildTracksPanel();
@@ -85,12 +113,17 @@ namespace NitroApex.UI
             BuildPausePanel();
             BuildResultsPanel();
             BuildAdPanel();
-            SetScreen(AppScreen.HOME);
+            SetScreen(AppScreen.LANDING);
+        }
+
+        public void SetGarageTab(GarageTab tab)
+        {
+            _garageTab = tab;
+            if (_garageItemsRow != null) RebuildGarageItems();
         }
 
         private void Update()
         {
-            // Orbit drag on showroom / garage when dragging outside buttons
             if (bootstrap == null) return;
             var screen = bootstrap.CurrentScreen;
             if ((screen == AppScreen.HOME || screen == AppScreen.GARAGE) && bootstrap.ActiveAd == null)
@@ -120,6 +153,7 @@ namespace NitroApex.UI
 
         public void SetScreen(AppScreen screen)
         {
+            _landingPanel.SetActive(screen == AppScreen.LANDING);
             _homePanel.SetActive(screen == AppScreen.HOME);
             _garagePanel.SetActive(screen == AppScreen.GARAGE);
             _tracksPanel.SetActive(screen == AppScreen.TRACK_SELECT);
@@ -132,30 +166,98 @@ namespace NitroApex.UI
 
         public void RefreshAllStatic()
         {
-            if (bootstrap == null) return;
+            if (bootstrap == null || bootstrap.Profile == null) return;
             var p = bootstrap.Profile;
             var car = SupercarCatalog.Get(bootstrap.BrowsingCarId);
+            var up = p.GetUpgrade(car.id);
             Color clsCol = EconomyMath.ClassColor(car.carClass);
+            bool unlocked = p.IsCarUnlocked(car.id);
+            int watched = p.GetCarAdsWatched(car.id);
 
-            _homeCredits.text = p.credits.ToString("N0");
-            _homeCarCode.text = car.shortCode;
-            _homeCarClass.text = car.carClass.ToString();
-            _homeCarClass.color = clsCol;
+            // Top bar
+            _homeCredits.text = p.credits.ToString("N0") + " PTS";
             _homeStars.text = p.TotalStars() + "/18";
             _homeMissions.text = p.completedMissions.ToString();
             bool online = p.connectionMode == ConnectionMode.ONLINE;
             _homeOnlineLabel.text = online ? "ON" : "OFF";
             _homeOnlineDot.color = online ? (bootstrap.ServerOnline ? NitroPalette.Emerald : NitroPalette.RaceRed) : NitroPalette.NitroAmber;
 
-            _garageCredits.text = p.credits.ToString("N0");
-            _garageCarCode.text = car.shortCode;
+            // Update 4 Class tabs on Home & Garage
+            for (int i = 0; i < 4; i++)
+            {
+                CarClass c = (CarClass)i;
+                var list = SupercarCatalog.GetByClass(c);
+                int owned = 0;
+                for (int k = 0; k < list.Count; k++) if (p.IsCarUnlocked(list[k].id)) owned++;
+                bool active = (bootstrap.ActiveClassFilter == c);
+                Color cc = EconomyMath.ClassColor(c);
+
+                if (_homeClassCounts[i] != null) _homeClassCounts[i].text = owned + "/" + list.Count;
+                if (_homeClassBars[i] != null) _homeClassBars[i].color = active ? cc : new Color(cc.r, cc.g, cc.b, 0.25f);
+                if (_homeClassBtns[i] != null) _homeClassBtns[i].GetComponent<Image>().color = active ? new Color(cc.r, cc.g, cc.b, 0.24f) : new Color(0.06f, 0.08f, 0.11f, 0.72f);
+
+                if (_garageClassBars[i] != null) _garageClassBars[i].color = active ? cc : new Color(cc.r, cc.g, cc.b, 0.25f);
+                if (_garageClassBtns[i] != null) _garageClassBtns[i].GetComponent<Image>().color = active ? new Color(cc.r, cc.g, cc.b, 0.26f) : new Color(0.06f, 0.08f, 0.11f, 0.72f);
+            }
+
+            // Home Performance Spec Card
+            _homeCarClass.text = car.carClass.ToString();
+            _homeCarClass.color = clsCol;
+            _homeCarName.text = car.displayName.ToUpperInvariant();
+            _homeCarRank.text = "RANK " + car.PerformanceRank(up);
+            _homeCarStatus.text = unlocked ? (p.selectedCarId == car.id ? "EQUIPPED" : "OWNED") : "LOCKED";
+            _homeCarStatus.color = unlocked ? (p.selectedCarId == car.id ? NitroPalette.Emerald : clsCol) : NitroPalette.NitroAmber;
+
+            float spd = car.EffectiveTopSpeedKmh(up);
+            float acc = car.EffectiveAccel(up);
+            float hnd = car.EffectiveHandling(up);
+            float nos = car.EffectiveNitro(up);
+            _homeStatVals[0].text = Mathf.RoundToInt(spd) + " KM/H";
+            _homeStatVals[1].text = Mathf.RoundToInt(acc).ToString();
+            _homeStatVals[2].text = Mathf.RoundToInt(hnd).ToString();
+            _homeStatVals[3].text = Mathf.RoundToInt(nos).ToString();
+            _homeStatFills[0].fillAmount = Mathf.Clamp01(spd / 520f);
+            _homeStatFills[1].fillAmount = Mathf.Clamp01(acc / 120f);
+            _homeStatFills[2].fillAmount = Mathf.Clamp01(hnd / 120f);
+            _homeStatFills[3].fillAmount = Mathf.Clamp01(nos / 120f);
+            for (int i = 0; i < 4; i++) _homeStatFills[i].color = clsCol;
+
+            // Home Unlock Card for locked cars (Points OR value-scaled non-skippable ads)
+            _homeUnlockCard.SetActive(!unlocked);
+            if (!unlocked)
+            {
+                bool canAfford = p.credits >= car.unlockPrice;
+                _homeUnlockPtsText.text = car.unlockPrice.ToString("N0") + " PTS";
+                _homeUnlockPtsBtn.interactable = canAfford;
+                _homeUnlockPtsBtn.GetComponent<Image>().color = canAfford
+                    ? new Color(NitroPalette.Emerald.r, NitroPalette.Emerald.g, NitroPalette.Emerald.b, 0.34f)
+                    : new Color(0.18f, 0.20f, 0.25f, 0.72f);
+                _homeUnlockAdText.text = "AD " + car.unlockAdDurationSec + "s";
+                _homeUnlockAdSub.text = watched + " / " + car.unlockAdCount + " WATCHED";
+            }
+
+            // Garage Header & Unlock/Equip row
+            _garageCredits.text = p.credits.ToString("N0") + " PTS";
+            _garageCarName.text = car.displayName.ToUpperInvariant();
             _garageClass.text = car.carClass.ToString();
             _garageClass.color = clsCol;
-            bool carUnlocked = p.IsCarUnlocked(car.id);
-            _garageCarAdBtn.SetActive(!carUnlocked);
-            _garageCarActionLabel.text = carUnlocked ? (p.selectedCarId == car.id ? "EQP" : "USE") : car.unlockPrice.ToString("N0");
+            _garageRank.text = "RANK " + car.PerformanceRank(up);
+            _garageCarAdBtn.SetActive(!unlocked);
+            if (!unlocked)
+            {
+                bool canAfford = p.credits >= car.unlockPrice;
+                _garageCarActionLabel.text = car.unlockPrice.ToString("N0") + " PTS";
+                _garageCarActionBtn.interactable = canAfford;
+                _garageCarAdLabel.text = car.unlockAdDurationSec + "s (" + watched + "/" + car.unlockAdCount + ")";
+            }
+            else
+            {
+                _garageCarActionBtn.interactable = true;
+                _garageCarActionLabel.text = p.selectedCarId == car.id ? "EQUIPPED" : "SELECT";
+            }
             RebuildGarageItems();
 
+            // Security Patch Badge
             var sec = bootstrap.SecurityStatus;
             Color shieldCol = sec.updateRequired ? NitroPalette.RaceRed : sec.updateRecommended ? NitroPalette.NitroAmber : NitroPalette.Emerald;
             _pausePatchLabel.text = sec.localPatchLevel;
@@ -189,7 +291,7 @@ namespace NitroApex.UI
             _resultsRank.text = "P" + res.playerRank;
             _resultsRank.color = res.playerRank == 1 ? NitroPalette.GoldStar : res.playerRank <= 3 ? NitroPalette.Emerald : NitroPalette.PureWhite;
             _resultsTime.text = FormatTime(res.totalTimeMs / 1000f);
-            _resultsCoins.text = "+" + res.coinsEarned.ToString("N0");
+            _resultsCoins.text = "+" + res.coinsEarned.ToString("N0") + " PTS";
             _resultsStars.text = res.starsEarned + "/3 ★";
             _resultsStats.text = "KO " + res.takedowns + "  •  STUNT " + res.stunts;
         }
@@ -204,11 +306,38 @@ namespace NitroApex.UI
             _adPanel.SetActive(true);
             _adCodeText.text = snap.creative != null ? snap.creative.code : "NITRO-AD";
             _adCodeText.color = snap.creative != null ? snap.creative.accent : NitroPalette.NeonCyan;
+
+            // Helpful context line showing exact unlock/upgrade purpose & progress
+            if (snap.target != null && snap.target.isCarUpgrade)
+            {
+                string[] names = { "TOP SPEED", "ACCELERATION", "HANDLING", "NITRO BOOST" };
+                string nm = names[Mathf.Clamp(snap.target.upgradeStatIndex, 0, 3)];
+                _adContextText.text = "UPGRADE: " + SupercarCatalog.Get(snap.target.carId).shortCode + " " + nm;
+                _adBadgeText.text = "REWARDED " + snap.target.requiredSeconds + "s • NO SKIP";
+            }
+            else if (snap.target != null && snap.target.isSupercarUnlock)
+            {
+                var spec = SupercarCatalog.Get(snap.target.carId);
+                int w = bootstrap.Profile.GetCarAdsWatched(snap.target.carId) + 1;
+                _adContextText.text = "UNLOCK " + spec.displayName.ToUpperInvariant() + "  (" + w + " / " + spec.unlockAdCount + ")";
+                _adBadgeText.text = "REWARDED " + snap.target.requiredSeconds + "s • NO SKIP";
+            }
+            else if (snap.isSkippable)
+            {
+                _adContextText.text = "POST-MISSION SPONSOR";
+                _adBadgeText.text = "SKIPPABLE AFTER 10s";
+            }
+            else
+            {
+                _adContextText.text = "CUSTOMIZATION UNLOCK";
+                _adBadgeText.text = "REWARDED " + snap.target.requiredSeconds + "s • NO SKIP";
+            }
+
             float prog = snap.totalDurationMs > 0 ? Mathf.Clamp01(snap.watchedMs / (float)snap.totalDurationMs) : 0f;
             _adProgressFill.fillAmount = prog;
             _adProgressFill.color = snap.placement == AdPlacementType.REWARDED_PURCHASE_60S ? NitroPalette.ShockwaveViolet
                 : snap.placement == AdPlacementType.REWARDED_PURCHASE_30S ? NitroPalette.NitroAmber
-                : NitroPalette.NeonCyan;
+                : NitroPalette.HeroCyan;
 
             if (snap.canClaimReward)
             {
@@ -243,84 +372,220 @@ namespace NitroApex.UI
             _adForfeitModal.SetActive(snap.showForfeitConfirm);
         }
 
+        // ---------------------------------------------------------------------
+        // Cinematic Landing Page
+        // ---------------------------------------------------------------------
+
+        private void BuildLandingPanel()
+        {
+            _landingPanel = CreateFullRect("LandingPanel", _root);
+
+            // Clean bottom dark scrim so lower typography pops while hero 3D supercar shines unobstructed
+            var scrim = CreateBoxImage(_landingPanel.transform, new Color(0.015f, 0.02f, 0.032f, 0.86f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 250f));
+            scrim.GetComponent<RectTransform>().offsetMin = Vector2.zero;
+            scrim.GetComponent<RectTransform>().offsetMax = new Vector2(0f, 250f);
+
+            // Top-left minimal motorsport badge
+            var topTag = CreateGlassBox("LandingTag", _landingPanel.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(44, -36), new Vector2(280, 48));
+            CreateText(topTag.transform, "APEX MOTORSPORT", 18, new Color(0.84f, 0.88f, 0.94f), Vector2.zero, new Vector2(260, 40), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+
+            // Hero Title & crimson accent bar bottom-left
+            CreateText(_landingPanel.transform, "NITRO APEX 3D", 78, Color.white, new Vector2(56, 134), new Vector2(920, 96), TextAnchor.MiddleLeft, AnchorPresets.BottomLeft);
+            CreateBoxImage(_landingPanel.transform, NitroPalette.FromHex(0xEF4444), new Vector2(0, 0), new Vector2(0, 0), new Vector2(58, 122), new Vector2(220, 6));
+            CreateText(_landingPanel.transform, "4 CLASSES  •  16 SUPERCARS  •  6 GLOBAL CIRCUITS", 22, new Color(0.76f, 0.82f, 0.90f), new Vector2(58, 66), new Vector2(760, 40), TextAnchor.MiddleLeft, AnchorPresets.BottomLeft);
+
+            // Privacy shield pill bottom-left edge
+            var shield = CreateRow(_landingPanel.transform, "LandingShield", new Vector2(0, 0), new Vector2(0, 0), new Vector2(56, 22), new Vector2(360, 32), 8);
+            shield.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            AddIcon(shield.transform, NitroIconId.Shield, NitroPalette.Emerald, Vector2.zero, new Vector2(20, 20), AnchorPresets.MiddleLeft);
+            CreateText(shield.transform, "ZERO TRACKING  •  " + SecurityPatchManager.DefaultPatchLevel, 15, new Color(0.62f, 0.72f, 0.80f), Vector2.zero, new Vector2(320, 28), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+
+            // Primary high-contrast CTA button bottom-right
+            var enterBtn = CreateIconButton(_landingPanel.transform, NitroIconId.Play, Color.white, "ENTER SHOWROOM", () => bootstrap.EnterHomeFromLanding(),
+                new Vector2(390, 92), AnchorPresets.BottomRight, new Vector2(-56, 92));
+            enterBtn.GetComponent<Image>().color = NitroPalette.FromHex(0xDC2626);
+            var enterTxt = enterBtn.GetComponentInChildren<Text>();
+            if (enterTxt != null) { enterTxt.fontSize = 24; enterTxt.color = Color.white; }
+        }
+
+        // ---------------------------------------------------------------------
+        // Upgraded Class-Segmented Home Screen
+        // ---------------------------------------------------------------------
+
         private void BuildHomePanel()
         {
             _homePanel = CreateFullRect("HomePanel", _root);
-            // Top bar
-            var topLeft = CreateGlassBox("TopLeft", _homePanel.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -28), new Vector2(460, 74));
-            AddIcon(topLeft.transform, NitroIconId.Coin, NitroPalette.NitroAmber, new Vector2(28, 0), new Vector2(36, 36), AnchorPresets.MiddleLeft);
-            _homeCredits = CreateText(topLeft.transform, "6,000", 30, NitroPalette.NitroAmber, new Vector2(74, 0), new Vector2(180, 48), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
-            AddIcon(topLeft.transform, NitroIconId.Star, NitroPalette.GoldStar, new Vector2(252, 0), new Vector2(28, 28), AnchorPresets.MiddleLeft);
-            _homeStars = CreateText(topLeft.transform, "0/18", 24, NitroPalette.GoldStar, new Vector2(286, 0), new Vector2(76, 40), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
-            _homeMissions = CreateText(topLeft.transform, "0", 24, NitroPalette.HeroCyan, new Vector2(372, 0), new Vector2(68, 40), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
 
-            var topRight = CreateRow(_homePanel.transform, "TopRight", new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -28), new Vector2(360, 74), 12);
-            var netBtn = CreateIconButton(topRight.transform, NitroIconId.Online, NitroPalette.HeroCyan, "OFF", () => bootstrap.ToggleConnectionMode(), new Vector2(130, 68));
+            // Top Left: Points / Stars / Missions
+            var topLeft = CreateGlassBox("TopLeft", _homePanel.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -22), new Vector2(440, 66));
+            AddIcon(topLeft.transform, NitroIconId.Coin, NitroPalette.NitroAmber, new Vector2(18, 0), new Vector2(30, 30), AnchorPresets.MiddleLeft);
+            _homeCredits = CreateText(topLeft.transform, "500 PTS", 24, NitroPalette.NitroAmber, new Vector2(56, 0), new Vector2(185, 44), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            AddIcon(topLeft.transform, NitroIconId.Star, NitroPalette.GoldStar, new Vector2(246, 0), new Vector2(24, 24), AnchorPresets.MiddleLeft);
+            _homeStars = CreateText(topLeft.transform, "0/18", 20, NitroPalette.GoldStar, new Vector2(276, 0), new Vector2(76, 38), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            _homeMissions = CreateText(topLeft.transform, "0", 20, NitroPalette.FromHex(0x38BDF8), new Vector2(360, 0), new Vector2(56, 38), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+
+            // Top Center: 4 Class Selector Tabs (CLASS D, C, B, A)
+            var classRow = CreateRow(_homePanel.transform, "ClassTabs", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -22), new Vector2(640, 66), 10);
+            for (int i = 0; i < 4; i++)
+            {
+                CarClass cls = (CarClass)i;
+                Color cc = EconomyMath.ClassColor(cls);
+                var go = new GameObject("Class_" + cls);
+                go.transform.SetParent(classRow.transform, false);
+                var img = go.AddComponent<Image>();
+                img.sprite = ProceduralIconFactory.RoundedPanel();
+                img.type = Image.Type.Sliced;
+                img.color = new Color(0.06f, 0.08f, 0.11f, 0.72f);
+                var btn = go.AddComponent<Button>();
+                btn.targetGraphic = img;
+                btn.onClick.AddListener(() => bootstrap.SelectCarClass(cls));
+                go.GetComponent<RectTransform>().sizeDelta = new Vector2(150, 64);
+
+                CreateText(go.transform, "CLASS " + cls, 18, cc, new Vector2(0, 10), new Vector2(140, 28), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+                _homeClassCounts[i] = CreateText(go.transform, "0/4", 15, new Color(0.80f, 0.85f, 0.92f), new Vector2(0, -14), new Vector2(140, 22), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+                _homeClassBars[i] = CreateBoxImage(go.transform, cc, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(118, 4)).GetComponent<Image>();
+                _homeClassBtns[i] = btn;
+            }
+
+            // Top Right: Connection / Audio / Settings
+            var topRight = CreateRow(_homePanel.transform, "TopRight", new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -22), new Vector2(300, 66), 10);
+            var netBtn = CreateIconButton(topRight.transform, NitroIconId.Online, NitroPalette.FromHex(0x38BDF8), "OFF", () => bootstrap.ToggleConnectionMode(), new Vector2(124, 62));
             _homeOnlineLabel = netBtn.GetComponentInChildren<Text>();
-            _homeOnlineDot = AddDot(netBtn.transform, NitroPalette.NitroAmber, new Vector2(106, -16));
-            CreateIconButton(topRight.transform, NitroIconId.SoundOn, NitroPalette.PureWhite, "", () => bootstrap.ToggleSound(), new Vector2(68, 68));
-            CreateIconButton(topRight.transform, NitroIconId.Settings, NitroPalette.NeonCyan, "", () => bootstrap.ToggleHomeSettings(), new Vector2(68, 68));
+            _homeOnlineDot = AddDot(netBtn.transform, NitroPalette.NitroAmber, new Vector2(102, -14));
+            CreateIconButton(topRight.transform, NitroIconId.SoundOn, NitroPalette.PureWhite, "", () => bootstrap.ToggleSound(), new Vector2(62, 62));
+            CreateIconButton(topRight.transform, NitroIconId.Settings, NitroPalette.FromHex(0x38BDF8), "", () => bootstrap.ToggleHomeSettings(), new Vector2(62, 62));
 
-            // Car badge
-            var carBadge = CreateGlassBox("CarBadge", _homePanel.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -118), new Vector2(260, 68));
-            _homeCarClass = CreateText(carBadge.transform, "D", 32, NitroPalette.HeroCyan, new Vector2(22, 0), new Vector2(44, 52), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
-            _homeCarCode = CreateText(carBadge.transform, "GT-R", 28, NitroPalette.PureWhite, new Vector2(76, 0), new Vector2(170, 52), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            // Left Performance Spec Card
+            var specCard = CreateGlassBox("SpecCard", _homePanel.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 24), new Vector2(348, 326));
+            _homeCarClass = CreateText(specCard.transform, "D", 44, NitroPalette.FromHex(0x38BDF8), new Vector2(20, -18), new Vector2(54, 52), TextAnchor.MiddleCenter, AnchorPresets.TopLeft);
+            _homeCarName = CreateText(specCard.transform, "NISSAN 370Z NISMO", 19, Color.white, new Vector2(82, -20), new Vector2(246, 30), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
+            _homeCarRank = CreateText(specCard.transform, "RANK 1180", 16, new Color(0.75f, 0.82f, 0.90f), new Vector2(82, -48), new Vector2(150, 22), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
+            _homeCarStatus = CreateText(specCard.transform, "EQUIPPED", 14, NitroPalette.Emerald, new Vector2(218, -48), new Vector2(110, 22), TextAnchor.MiddleRight, AnchorPresets.TopLeft);
 
-            // Carousel arrows
-            CreateCircleButton(_homePanel.transform, NitroIconId.Left, new Vector2(0, 0.5f), new Vector2(42, 0), () => bootstrap.PrevCar());
-            CreateCircleButton(_homePanel.transform, NitroIconId.Right, new Vector2(1, 0.5f), new Vector2(-42, 0), () => bootstrap.NextCar());
+            string[] sLabels = { "SPEED", "ACCEL", "HANDLING", "NITRO" };
+            for (int i = 0; i < 4; i++)
+            {
+                float y = -98f - i * 54f;
+                CreateText(specCard.transform, sLabels[i], 14, new Color(0.74f, 0.80f, 0.88f), new Vector2(22, y), new Vector2(120, 20), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
+                _homeStatVals[i] = CreateText(specCard.transform, "0", 15, Color.white, new Vector2(170, y), new Vector2(154, 20), TextAnchor.MiddleRight, AnchorPresets.TopLeft);
+                var track = CreateBoxImage(specCard.transform, new Color(0.14f, 0.17f, 0.22f, 0.95f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(22, y - 24f), new Vector2(302, 12));
+                var fillGo = new GameObject("Fill_" + i);
+                fillGo.transform.SetParent(track.transform, false);
+                var fi = fillGo.AddComponent<Image>();
+                fi.sprite = ProceduralIconFactory.RoundedPanel();
+                fi.type = Image.Type.Filled;
+                fi.fillMethod = Image.FillMethod.Horizontal;
+                fi.color = NitroPalette.FromHex(0x38BDF8);
+                Stretch(fillGo.GetComponent<RectTransform>());
+                _homeStatFills[i] = fi;
+            }
 
-            // Bottom action dock
-            var dock = CreateRow(_homePanel.transform, "BottomDock", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 34), new Vector2(880, 108), 18);
-            CreateIconButton(dock.transform, NitroIconId.Garage, NitroPalette.NitroAmber, "GARAGE", () => bootstrap.OpenGarage(), new Vector2(190, 88));
-            CreateIconButton(dock.transform, NitroIconId.Track, NitroPalette.HeroCyan, "TRACKS", () => bootstrap.OpenTracks(), new Vector2(190, 88));
-            CreateIconButton(dock.transform, NitroIconId.Multiplayer, NitroPalette.ShockwaveViolet, "MULTI", () => bootstrap.OpenLobby(), new Vector2(190, 88));
-            var playBtn = CreateIconButton(dock.transform, NitroIconId.Play, NitroPalette.Emerald, "RACE", () => bootstrap.LaunchSoloRace(), new Vector2(250, 96));
-            playBtn.GetComponent<Image>().color = new Color(NitroPalette.Emerald.r, NitroPalette.Emerald.g, NitroPalette.Emerald.b, 0.28f);
+            // Right Unlock Card (Points OR value-scaled non-skippable ads — shown when browsing a locked car)
+            _homeUnlockCard = CreateGlassBox("UnlockCard", _homePanel.transform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24, 24), new Vector2(328, 224));
+            CreateText(_homeUnlockCard.transform, "UNLOCK VEHICLE", 16, new Color(0.78f, 0.84f, 0.92f), new Vector2(0, -18), new Vector2(290, 26), TextAnchor.MiddleCenter, AnchorPresets.TopCenter);
+            var ptsObj = CreateIconButton(_homeUnlockCard.transform, NitroIconId.Coin, NitroPalette.Emerald, "3,500 PTS", () => bootstrap.UnlockOrSelectCar(), new Vector2(280, 62), AnchorPresets.TopCenter, new Vector2(0, -56));
+            _homeUnlockPtsBtn = ptsObj.GetComponent<Button>();
+            _homeUnlockPtsText = ptsObj.GetComponentInChildren<Text>();
+
+            var adObj = CreateIconButton(_homeUnlockCard.transform, NitroIconId.AdPlay, NitroPalette.NitroAmber, "AD 30s", () => bootstrap.WatchAdForCurrentSupercar(), new Vector2(280, 64), AnchorPresets.TopCenter, new Vector2(0, -128));
+            adObj.GetComponent<Image>().color = new Color(NitroPalette.NitroAmber.r, NitroPalette.NitroAmber.g, NitroPalette.NitroAmber.b, 0.28f);
+            _homeUnlockAdText = adObj.GetComponentInChildren<Text>();
+            _homeUnlockAdSub = CreateText(_homeUnlockCard.transform, "0 / 2 WATCHED", 14, new Color(0.84f, 0.88f, 0.94f), new Vector2(0, -196), new Vector2(280, 22), TextAnchor.MiddleCenter, AnchorPresets.TopCenter);
+            _homeUnlockCard.SetActive(false);
+
+            // Carousel arrows flanking the car
+            CreateCircleButton(_homePanel.transform, NitroIconId.Left, new Vector2(0, 0.5f), new Vector2(392, 0), () => bootstrap.PrevCar());
+            CreateCircleButton(_homePanel.transform, NitroIconId.Right, new Vector2(1, 0.5f), new Vector2(-372, 0), () => bootstrap.NextCar());
+
+            // Bottom Action Dock
+            var dock = CreateRow(_homePanel.transform, "BottomDock", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(1090, 96), 14);
+            CreateIconButton(dock.transform, NitroIconId.Garage, NitroPalette.NitroAmber, "STYLE", () => bootstrap.OpenGarage(), new Vector2(180, 82));
+            CreateIconButton(dock.transform, NitroIconId.Nitro, NitroPalette.FromHex(0x38BDF8), "UPGRADE", () => bootstrap.OpenUpgradeGarage(), new Vector2(195, 82));
+            CreateIconButton(dock.transform, NitroIconId.Track, NitroPalette.FromHex(0x10B981), "TRACKS", () => bootstrap.OpenTracks(), new Vector2(180, 82));
+            CreateIconButton(dock.transform, NitroIconId.Multiplayer, NitroPalette.ShockwaveViolet, "MULTI", () => bootstrap.OpenLobby(), new Vector2(175, 82));
+            var playBtn = CreateIconButton(dock.transform, NitroIconId.Play, Color.white, "RACE", () => bootstrap.LaunchSoloRace(), new Vector2(256, 88));
+            playBtn.GetComponent<Image>().color = NitroPalette.FromHex(0xDC2626);
         }
+
+        // ---------------------------------------------------------------------
+        // Upgraded Garage & Mandatory Ad-Upgrade Studio
+        // ---------------------------------------------------------------------
 
         private void BuildGaragePanel()
         {
             _garagePanel = CreateFullRect("GaragePanel", _root);
-            var topLeft = CreateRow(_garagePanel.transform, "GTopL", new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -28), new Vector2(360, 74), 12);
-            CreateIconButton(topLeft.transform, NitroIconId.Left, NitroPalette.NeonCyan, "", () => bootstrap.ReturnHome(), new Vector2(72, 68));
-            var badge = CreateGlassBox("GCar", topLeft.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(240, 68));
-            _garageClass = CreateText(badge.transform, "D", 30, NitroPalette.HeroCyan, new Vector2(16, 0), new Vector2(44, 48), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
-            _garageCarCode = CreateText(badge.transform, "GT-R", 26, NitroPalette.PureWhite, new Vector2(68, 0), new Vector2(156, 48), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
 
-            var topRight = CreateGlassBox("GTopR", _garagePanel.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-28, -28), new Vector2(210, 68));
-            AddIcon(topRight.transform, NitroIconId.Coin, NitroPalette.NitroAmber, new Vector2(22, 0), new Vector2(32, 32), AnchorPresets.MiddleLeft);
-            _garageCredits = CreateText(topRight.transform, "6,000", 28, NitroPalette.NitroAmber, new Vector2(64, 0), new Vector2(130, 48), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            var topLeft = CreateRow(_garagePanel.transform, "GTopL", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -22), new Vector2(460, 68), 10);
+            topLeft.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            CreateIconButton(topLeft.transform, NitroIconId.Left, NitroPalette.PureWhite, "", () => bootstrap.ReturnHome(), new Vector2(66, 62));
+            var badge = CreateGlassBox("GCar", topLeft.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(368, 62));
+            _garageClass = CreateText(badge.transform, "D", 32, NitroPalette.FromHex(0x38BDF8), new Vector2(14, 0), new Vector2(44, 48), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
+            _garageCarName = CreateText(badge.transform, "NISSAN 370Z", 18, Color.white, new Vector2(64, 10), new Vector2(290, 26), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            _garageRank = CreateText(badge.transform, "RANK 1180", 14, new Color(0.75f, 0.82f, 0.90f), new Vector2(64, -14), new Vector2(180, 20), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
 
-            CreateCircleButton(_garagePanel.transform, NitroIconId.Left, new Vector2(0, 0.5f), new Vector2(42, 48), () => bootstrap.PrevCar());
-            CreateCircleButton(_garagePanel.transform, NitroIconId.Right, new Vector2(1, 0.5f), new Vector2(-42, 48), () => bootstrap.NextCar());
+            // Top Center Class Filter Tabs in Garage too
+            var classRow = CreateRow(_garagePanel.transform, "GClassTabs", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -22), new Vector2(480, 62), 8);
+            for (int i = 0; i < 4; i++)
+            {
+                CarClass cls = (CarClass)i;
+                Color cc = EconomyMath.ClassColor(cls);
+                var go = new GameObject("GClass_" + cls);
+                go.transform.SetParent(classRow.transform, false);
+                var img = go.AddComponent<Image>();
+                img.sprite = ProceduralIconFactory.RoundedPanel();
+                img.type = Image.Type.Sliced;
+                img.color = new Color(0.06f, 0.08f, 0.11f, 0.72f);
+                var btn = go.AddComponent<Button>();
+                btn.targetGraphic = img;
+                btn.onClick.AddListener(() => bootstrap.SelectCarClass(cls));
+                go.GetComponent<RectTransform>().sizeDelta = new Vector2(110, 58);
+                CreateText(go.transform, "CLS " + cls, 18, cc, Vector2.zero, new Vector2(100, 34), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+                _garageClassBars[i] = CreateBoxImage(go.transform, cc, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(88, 4)).GetComponent<Image>();
+                _garageClassBtns[i] = btn;
+            }
 
-            // Bottom dock
-            var dock = CreateGlassBox("GDock", _garagePanel.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(1760, 212));
-            var tabs = CreateRow(dock.transform, "Tabs", new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -16), new Vector2(328, 60), 8);
+            var topRight = CreateGlassBox("GTopR", _garagePanel.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -22), new Vector2(236, 62));
+            AddIcon(topRight.transform, NitroIconId.Coin, NitroPalette.NitroAmber, new Vector2(18, 0), new Vector2(28, 28), AnchorPresets.MiddleLeft);
+            _garageCredits = CreateText(topRight.transform, "500 PTS", 22, NitroPalette.NitroAmber, new Vector2(54, 0), new Vector2(168, 44), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+
+            CreateCircleButton(_garagePanel.transform, NitroIconId.Left, new Vector2(0, 0.5f), new Vector2(28, 56), () => bootstrap.PrevCar());
+            CreateCircleButton(_garagePanel.transform, NitroIconId.Right, new Vector2(1, 0.5f), new Vector2(-28, 56), () => bootstrap.NextCar());
+
+            // Bottom Studio Dock
+            var dock = CreateGlassBox("GDock", _garagePanel.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(1800, 236));
+
+            // Row 1: 5 Tabs + unlock cosmetic CTA + unlock/select car CTA
+            var tabs = CreateRow(dock.transform, "Tabs", new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -14), new Vector2(760, 56), 8);
             tabs.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-            CreateIconButton(tabs.transform, NitroIconId.Garage, NitroPalette.HeroCyan, "", () => { _garageTab = CosmeticCategory.PAINT; RebuildGarageItems(); }, new Vector2(72, 58));
-            CreateIconButton(tabs.transform, NitroIconId.Wheel, NitroPalette.NitroAmber, "", () => { _garageTab = CosmeticCategory.WHEELS; RebuildGarageItems(); }, new Vector2(72, 58));
-            CreateIconButton(tabs.transform, NitroIconId.Diffuser, NitroPalette.ShockwaveViolet, "", () => { _garageTab = CosmeticCategory.DIFFUSER; RebuildGarageItems(); }, new Vector2(72, 58));
-            CreateIconButton(tabs.transform, NitroIconId.LightKit, NitroPalette.Emerald, "", () => { _garageTab = CosmeticCategory.LIGHTS; RebuildGarageItems(); }, new Vector2(72, 58));
+            CreateIconButton(tabs.transform, NitroIconId.Nitro, NitroPalette.FromHex(0x38BDF8), "UPGRADE", () => SetGarageTab(GarageTab.UPGRADE), new Vector2(168, 54));
+            CreateIconButton(tabs.transform, NitroIconId.Garage, NitroPalette.FromHex(0x10B981), "PAINT", () => SetGarageTab(GarageTab.PAINT), new Vector2(142, 54));
+            CreateIconButton(tabs.transform, NitroIconId.Wheel, NitroPalette.NitroAmber, "RIMS", () => SetGarageTab(GarageTab.WHEELS), new Vector2(132, 54));
+            CreateIconButton(tabs.transform, NitroIconId.Diffuser, NitroPalette.ShockwaveViolet, "AERO", () => SetGarageTab(GarageTab.DIFFUSER), new Vector2(132, 54));
+            CreateIconButton(tabs.transform, NitroIconId.LightKit, NitroPalette.PureWhite, "LIGHTS", () => SetGarageTab(GarageTab.LIGHTS), new Vector2(142, 54));
 
-            _garageItemsRow = CreateRow(dock.transform, "Items", new Vector2(0, 1), new Vector2(0, 1), new Vector2(368, -16), new Vector2(1196, 60), 8).GetComponent<RectTransform>();
-            _garageItemsRow.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-
-            var adBtn = CreateIconButton(dock.transform, NitroIconId.AdPlay, NitroPalette.NitroAmber, "30s", () => bootstrap.WatchAdForCurrentLockedCosmetic(_garageTab), new Vector2(150, 60));
-            SetAnchored(adBtn.GetComponent<RectTransform>(), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-22, -16), new Vector2(150, 60));
+            var adBtn = CreateIconButton(dock.transform, NitroIconId.AdPlay, NitroPalette.NitroAmber, "30s", () => {
+                if (_garageTab == GarageTab.PAINT) bootstrap.WatchAdForCurrentLockedCosmetic(CosmeticCategory.PAINT);
+                else if (_garageTab == GarageTab.WHEELS) bootstrap.WatchAdForCurrentLockedCosmetic(CosmeticCategory.WHEELS);
+                else if (_garageTab == GarageTab.DIFFUSER) bootstrap.WatchAdForCurrentLockedCosmetic(CosmeticCategory.DIFFUSER);
+                else if (_garageTab == GarageTab.LIGHTS) bootstrap.WatchAdForCurrentLockedCosmetic(CosmeticCategory.LIGHTS);
+            }, new Vector2(170, 54));
+            SetAnchored(adBtn.GetComponent<RectTransform>(), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-560, -14), new Vector2(170, 54));
             _garageAdUnlockBtn = adBtn;
             _garageAdUnlockLabel = adBtn.GetComponentInChildren<Text>();
 
-            // Upgrade + Car Unlock Row
-            var row2 = CreateRow(dock.transform, "Upgrades", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(1690, 92), 14);
-            CreateIconButton(row2.transform, NitroIconId.Nitro, NitroPalette.HeroCyan, "SPD+", () => bootstrap.UpgradeCurrentCar(0), new Vector2(280, 82));
-            CreateIconButton(row2.transform, NitroIconId.Play, NitroPalette.Emerald, "ACC+", () => bootstrap.UpgradeCurrentCar(1), new Vector2(280, 82));
-            CreateIconButton(row2.transform, NitroIconId.Wheel, NitroPalette.PureWhite, "HND+", () => bootstrap.UpgradeCurrentCar(2), new Vector2(280, 82));
-            CreateIconButton(row2.transform, NitroIconId.Nitro, NitroPalette.NitroAmber, "NOS+", () => bootstrap.UpgradeCurrentCar(3), new Vector2(280, 82));
-            var carActionBtn = CreateIconButton(row2.transform, NitroIconId.Check, NitroPalette.Emerald, "USE", () => bootstrap.UnlockOrSelectCar(), new Vector2(240, 82));
-            _garageCarActionLabel = carActionBtn.GetComponentInChildren<Text>();
-            _garageCarAdBtn = CreateIconButton(row2.transform, NitroIconId.AdPlay, NitroPalette.ShockwaveViolet, "60s", () => bootstrap.WatchAdForCurrentSupercar(), new Vector2(170, 82));
+            var carActionObj = CreateIconButton(dock.transform, NitroIconId.Check, NitroPalette.Emerald, "EQUIPPED", () => bootstrap.UnlockOrSelectCar(), new Vector2(236, 54));
+            SetAnchored(carActionObj.GetComponent<RectTransform>(), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-280, -14), new Vector2(236, 54));
+            _garageCarActionBtn = carActionObj.GetComponent<Button>();
+            _garageCarActionLabel = carActionObj.GetComponentInChildren<Text>();
+
+            var carAdObj = CreateIconButton(dock.transform, NitroIconId.AdPlay, NitroPalette.ShockwaveViolet, "60s (0/4)", () => bootstrap.WatchAdForCurrentSupercar(), new Vector2(242, 54));
+            SetAnchored(carAdObj.GetComponent<RectTransform>(), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-22, -14), new Vector2(242, 54));
+            _garageCarAdBtn = carAdObj;
+            _garageCarAdLabel = carAdObj.GetComponentInChildren<Text>();
+
+            // Row 2: Dynamic content (4 Upgrade Cards OR Cosmetic Chips)
+            _garageItemsRow = CreateRow(dock.transform, "Items", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(1752, 134), 14).GetComponent<RectTransform>();
         }
 
         private void RebuildGarageItems()
@@ -330,10 +595,69 @@ namespace NitroApex.UI
                 Destroy(_garageItemsRow.GetChild(i).gameObject);
 
             var p = bootstrap.Profile;
+            var spec = SupercarCatalog.Get(bootstrap.BrowsingCarId);
+            var up = p.GetUpgrade(spec.id);
+            bool carUnlocked = p.IsCarUnlocked(spec.id);
             var custom = bootstrap.ActiveGarageCustomization;
             string lockedItemId = null;
 
-            if (_garageTab == CosmeticCategory.PAINT)
+            if (_garageTab == GarageTab.UPGRADE)
+            {
+                _garageAdUnlockBtn.SetActive(false);
+                string[] titles = { "TOP SPEED", "ACCELERATION", "HANDLING", "NITRO SYSTEM" };
+                int[] levels = { up.speedLevel, up.accelLevel, up.handlingLevel, up.nitroLevel };
+                string[] curVals = {
+                    Mathf.RoundToInt(spec.EffectiveTopSpeedKmh(up)) + " KM/H",
+                    Mathf.RoundToInt(spec.EffectiveAccel(up)).ToString(),
+                    Mathf.RoundToInt(spec.EffectiveHandling(up)).ToString(),
+                    Mathf.RoundToInt(spec.EffectiveNitro(up)).ToString()
+                };
+                Color clsCol = EconomyMath.ClassColor(spec.carClass);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    int statIdx = i;
+                    int lv = levels[i];
+                    var card = CreateGlassBox("UpgCard_" + i, _garageItemsRow, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(420, 128));
+                    card.GetComponent<Image>().color = new Color(0.08f, 0.10f, 0.14f, 0.88f);
+                    CreateText(card.transform, titles[i], 16, new Color(0.76f, 0.82f, 0.90f), new Vector2(20, -14), new Vector2(210, 24), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
+                    CreateText(card.transform, curVals[i], 20, Color.white, new Vector2(220, -14), new Vector2(180, 24), TextAnchor.MiddleRight, AnchorPresets.TopLeft);
+
+                    // 5 level pips
+                    for (int pip = 0; pip < 5; pip++)
+                    {
+                        Color pc = pip < lv ? clsCol : new Color(0.20f, 0.24f, 0.30f, 0.9f);
+                        CreateBoxImage(card.transform, pc, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20 + pip * 42, -52), new Vector2(36, 10));
+                    }
+                    CreateText(card.transform, "LV " + lv + "/5", 14, new Color(0.70f, 0.78f, 0.86f), new Vector2(246, -46), new Vector2(80, 22), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
+
+                    // Mandatory Ad Upgrade Button
+                    if (!carUnlocked)
+                    {
+                        var lockBtn = CreateIconButton(card.transform, NitroIconId.Lock, NitroPalette.MutedSilver, "UNLOCK CAR FIRST", () => { }, new Vector2(380, 44), AnchorPresets.BottomLeft, new Vector2(20, 14));
+                        lockBtn.GetComponent<Button>().interactable = false;
+                        lockBtn.GetComponent<Image>().color = new Color(0.16f, 0.18f, 0.22f, 0.85f);
+                    }
+                    else if (lv >= 5)
+                    {
+                        var maxBtn = CreateIconButton(card.transform, NitroIconId.Check, NitroPalette.Emerald, "MAX LEVEL", () => { }, new Vector2(380, 44), AnchorPresets.BottomLeft, new Vector2(20, 14));
+                        maxBtn.GetComponent<Button>().interactable = false;
+                        maxBtn.GetComponent<Image>().color = new Color(NitroPalette.Emerald.r, NitroPalette.Emerald.g, NitroPalette.Emerald.b, 0.26f);
+                    }
+                    else
+                    {
+                        int reqSec = EconomyMath.UpgradeAdDurationSec(spec.carClass, lv);
+                        Color btnCol = reqSec >= 60 ? NitroPalette.ShockwaveViolet : NitroPalette.NitroAmber;
+                        var b = CreateIconButton(card.transform, NitroIconId.AdPlay, btnCol, "UPGRADE  •  AD " + reqSec + "s", () => bootstrap.UpgradeCurrentCar(statIdx), new Vector2(380, 44), AnchorPresets.BottomLeft, new Vector2(20, 14));
+                        b.GetComponent<Image>().color = new Color(btnCol.r, btnCol.g, btnCol.b, 0.30f);
+                        var bt = b.GetComponentInChildren<Text>();
+                        if (bt != null) bt.fontSize = 16;
+                    }
+                }
+                return;
+            }
+
+            if (_garageTab == GarageTab.PAINT)
             {
                 for (int i = 0; i < CosmeticCatalog.AllPaints.Length; i++)
                 {
@@ -345,20 +669,20 @@ namespace NitroApex.UI
                     bool darkPaint = paintCol.grayscale < 0.14f;
                     var iconTint = darkPaint ? NitroPalette.MutedSilver : paintCol;
                     var btn = CreateIconButton(_garageItemsRow, unlocked ? NitroIconId.Star : NitroIconId.Lock, iconTint,
-                        paint.shortCode, () => { bootstrap.SelectPaint(paint.argb); RebuildGarageItems(); }, new Vector2(92, 54));
+                        paint.shortCode, () => { bootstrap.SelectPaint(paint.argb); RebuildGarageItems(); }, new Vector2(132, 68));
                     var txt = btn.GetComponentInChildren<Text>();
                     if (txt != null)
                     {
-                        txt.fontSize = 15;
+                        txt.fontSize = 16;
                         txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                        txt.rectTransform.anchoredPosition = new Vector2(40, 0);
-                        txt.rectTransform.sizeDelta = new Vector2(48, 48);
+                        txt.rectTransform.anchoredPosition = new Vector2(46, 0);
+                        txt.rectTransform.sizeDelta = new Vector2(76, 52);
                     }
-                    if (selected) btn.GetComponent<Image>().color = new Color(NitroPalette.HeroCyan.r, NitroPalette.HeroCyan.g, NitroPalette.HeroCyan.b, 0.34f);
-                    else if (darkPaint) btn.GetComponent<Image>().color = new Color(0.24f, 0.28f, 0.36f, 0.72f);
+                    if (selected) btn.GetComponent<Image>().color = new Color(NitroPalette.FromHex(0x38BDF8).r, NitroPalette.FromHex(0x38BDF8).g, NitroPalette.FromHex(0x38BDF8).b, 0.36f);
+                    else if (darkPaint) btn.GetComponent<Image>().color = new Color(0.24f, 0.28f, 0.36f, 0.78f);
                 }
             }
-            else if (_garageTab == CosmeticCategory.WHEELS)
+            else if (_garageTab == GarageTab.WHEELS)
             {
                 for (int i = 0; i < CosmeticCatalog.AllWheels.Length; i++)
                 {
@@ -368,11 +692,11 @@ namespace NitroApex.UI
                     bool selected = custom.wheelStyle == s;
                     if (selected && !unlocked) lockedItemId = id;
                     string label = CosmeticCatalog.ShortCode(s) + (unlocked ? "" : " " + (int)CosmeticCatalog.TierOf(s) + "s");
-                    CreateIconButton(_garageItemsRow, unlocked ? NitroIconId.Wheel : NitroIconId.Lock, selected ? NitroPalette.NeonCyan : NitroPalette.MutedSilver,
-                        label, () => { bootstrap.SelectWheel(s); RebuildGarageItems(); }, new Vector2(160, 56));
+                    CreateIconButton(_garageItemsRow, unlocked ? NitroIconId.Wheel : NitroIconId.Lock, selected ? NitroPalette.FromHex(0x38BDF8) : NitroPalette.MutedSilver,
+                        label, () => { bootstrap.SelectWheel(s); RebuildGarageItems(); }, new Vector2(260, 68));
                 }
             }
-            else if (_garageTab == CosmeticCategory.DIFFUSER)
+            else if (_garageTab == GarageTab.DIFFUSER)
             {
                 for (int i = 0; i < CosmeticCatalog.AllDiffusers.Length; i++)
                 {
@@ -383,7 +707,7 @@ namespace NitroApex.UI
                     if (selected && !unlocked) lockedItemId = id;
                     string label = CosmeticCatalog.ShortCode(s) + (unlocked ? "" : " " + (int)CosmeticCatalog.TierOf(s) + "s");
                     CreateIconButton(_garageItemsRow, unlocked ? NitroIconId.Diffuser : NitroIconId.Lock, selected ? NitroPalette.ShockwaveViolet : NitroPalette.MutedSilver,
-                        label, () => { bootstrap.SelectDiffuser(s); RebuildGarageItems(); }, new Vector2(160, 56));
+                        label, () => { bootstrap.SelectDiffuser(s); RebuildGarageItems(); }, new Vector2(260, 68));
                 }
             }
             else
@@ -397,7 +721,7 @@ namespace NitroApex.UI
                     if (selected && !unlocked) lockedItemId = id;
                     string label = CosmeticCatalog.ShortCode(s) + (unlocked ? "" : " " + (int)CosmeticCatalog.TierOf(s) + "s");
                     CreateIconButton(_garageItemsRow, unlocked ? NitroIconId.LightKit : NitroIconId.Lock, CosmeticCatalog.HeadlightColor(s),
-                        label, () => { bootstrap.SelectLightKit(s); RebuildGarageItems(); }, new Vector2(150, 56));
+                        label, () => { bootstrap.SelectLightKit(s); RebuildGarageItems(); }, new Vector2(220, 68));
                 }
             }
 
@@ -406,7 +730,7 @@ namespace NitroApex.UI
             if (showAd)
             {
                 int sec = CosmeticCatalog.RequiredAdSecondsForItem(lockedItemId);
-                _garageAdUnlockLabel.text = sec + "s";
+                _garageAdUnlockLabel.text = "AD " + sec + "s";
                 _garageAdUnlockBtn.GetComponent<Image>().color = sec >= 60 ? NitroPalette.ShockwaveViolet : NitroPalette.NitroAmber;
             }
         }
@@ -415,8 +739,8 @@ namespace NitroApex.UI
         {
             _tracksPanel = CreateFullRect("TracksPanel", _root);
             CreateBoxImage(_tracksPanel.transform, NitroPalette.DimBackdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            CreateIconButton(_tracksPanel.transform, NitroIconId.Left, NitroPalette.NeonCyan, "", () => bootstrap.ReturnHome(), new Vector2(72, 68), AnchorPresets.TopLeft, new Vector2(28, -28));
-            CreateText(_tracksPanel.transform, "CIRCUITS", 42, NitroPalette.PureWhite, new Vector2(0, -34), new Vector2(400, 64), TextAnchor.MiddleCenter, AnchorPresets.TopCenter);
+            CreateIconButton(_tracksPanel.transform, NitroIconId.Left, NitroPalette.PureWhite, "", () => bootstrap.ReturnHome(), new Vector2(72, 68), AnchorPresets.TopLeft, new Vector2(28, -28));
+            CreateText(_tracksPanel.transform, "CIRCUITS", 42, Color.white, new Vector2(0, -34), new Vector2(400, 64), TextAnchor.MiddleCenter, AnchorPresets.TopCenter);
 
             var grid = CreateRow(_tracksPanel.transform, "TrackRow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(1680, 240), 16);
             foreach (var tr in TrackCatalog.AllTracks)
@@ -426,7 +750,7 @@ namespace NitroApex.UI
             }
 
             var modes = CreateRow(_tracksPanel.transform, "Modes", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(1060, 88), 16);
-            CreateIconButton(modes.transform, NitroIconId.Star, NitroPalette.HeroCyan, "CLASSIC", () => bootstrap.SelectMode(RaceMode.CLASSIC), new Vector2(210, 76));
+            CreateIconButton(modes.transform, NitroIconId.Star, NitroPalette.FromHex(0x38BDF8), "CLASSIC", () => bootstrap.SelectMode(RaceMode.CLASSIC), new Vector2(210, 76));
             CreateIconButton(modes.transform, NitroIconId.Nitro, NitroPalette.NitroAmber, "TIME", () => bootstrap.SelectMode(RaceMode.TIME_ATTACK), new Vector2(210, 76));
             CreateIconButton(modes.transform, NitroIconId.Shield, NitroPalette.RaceRed, "ELIM", () => bootstrap.SelectMode(RaceMode.ELIMINATION), new Vector2(210, 76));
             CreateIconButton(modes.transform, NitroIconId.Play, NitroPalette.Emerald, "RACE", () => bootstrap.LaunchSoloRace(), new Vector2(260, 84));
@@ -436,11 +760,11 @@ namespace NitroApex.UI
         {
             _lobbyPanel = CreateFullRect("LobbyPanel", _root);
             CreateBoxImage(_lobbyPanel.transform, NitroPalette.DimBackdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            CreateIconButton(_lobbyPanel.transform, NitroIconId.Left, NitroPalette.NeonCyan, "", () => bootstrap.ReturnHome(), new Vector2(72, 68), AnchorPresets.TopLeft, new Vector2(28, -28));
+            CreateIconButton(_lobbyPanel.transform, NitroIconId.Left, NitroPalette.PureWhite, "", () => bootstrap.ReturnHome(), new Vector2(72, 68), AnchorPresets.TopLeft, new Vector2(28, -28));
             var card = CreateGlassBox("LobbyCard", _lobbyPanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820, 420));
-            _lobbyStatus = CreateText(card.transform, "OFFLINE", 36, NitroPalette.NeonCyan, new Vector2(0, -40), new Vector2(700, 70), TextAnchor.MiddleCenter, AnchorPresets.TopCenter);
+            _lobbyStatus = CreateText(card.transform, "OFFLINE", 36, NitroPalette.FromHex(0x38BDF8), new Vector2(0, -40), new Vector2(700, 70), TextAnchor.MiddleCenter, AnchorPresets.TopCenter);
             var btns = CreateRow(card.transform, "LobbyBtns", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 64), new Vector2(700, 96), 18);
-            CreateIconButton(btns.transform, NitroIconId.Online, NitroPalette.HeroCyan, "MATCH", () => bootstrap.QuickMatch(), new Vector2(210, 84));
+            CreateIconButton(btns.transform, NitroIconId.Online, NitroPalette.FromHex(0x38BDF8), "MATCH", () => bootstrap.QuickMatch(), new Vector2(210, 84));
             CreateIconButton(btns.transform, NitroIconId.Multiplayer, NitroPalette.ShockwaveViolet, "ROOM", () => bootstrap.CreateRoom(), new Vector2(210, 84));
             CreateIconButton(btns.transform, NitroIconId.Play, NitroPalette.Emerald, "PLAY", () => bootstrap.LaunchSoloRace(), new Vector2(210, 84));
         }
@@ -450,21 +774,20 @@ namespace NitroApex.UI
             _hudPanel = CreateFullRect("HudPanel", _root);
             var tl = CreateGlassBox("HudTL", _hudPanel.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24), new Vector2(360, 76));
             _hudRank = CreateText(tl.transform, "P1/6", 34, NitroPalette.GoldStar, new Vector2(20, 0), new Vector2(120, 56), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
-            _hudLap = CreateText(tl.transform, "L1/2", 28, NitroPalette.PureWhite, new Vector2(146, 0), new Vector2(100, 56), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
-            _hudModeBadge = CreateText(tl.transform, "TYO", 22, NitroPalette.HeroCyan, new Vector2(252, 0), new Vector2(90, 56), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
+            _hudLap = CreateText(tl.transform, "L1/2", 28, Color.white, new Vector2(146, 0), new Vector2(100, 56), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            _hudModeBadge = CreateText(tl.transform, "TYO", 22, NitroPalette.FromHex(0x38BDF8), new Vector2(252, 0), new Vector2(90, 56), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
 
             var tc = CreateGlassBox("HudTC", _hudPanel.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(220, 64));
-            _hudTime = CreateText(tc.transform, "00:00.0", 28, NitroPalette.PureWhite, Vector2.zero, new Vector2(200, 52), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _hudTime = CreateText(tc.transform, "00:00.0", 28, Color.white, Vector2.zero, new Vector2(200, 52), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
 
             var tr = CreateRow(_hudPanel.transform, "HudTR", new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -24), new Vector2(168, 72), 12);
-            CreateIconButton(tr.transform, NitroIconId.Camera, NitroPalette.PureWhite, "", () => bootstrap.CycleCamera(), new Vector2(72, 68));
+            CreateIconButton(tr.transform, NitroIconId.Camera, Color.white, "", () => bootstrap.CycleCamera(), new Vector2(72, 68));
             CreateIconButton(tr.transform, NitroIconId.Pause, NitroPalette.NitroAmber, "", () => bootstrap.PauseRace(), new Vector2(72, 68));
 
             _hudCountdown = CreateText(_hudPanel.transform, "", 130, NitroPalette.NitroAmber, Vector2.zero, new Vector2(460, 180), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
 
-            // Speedometer & Nitro bar (raised cleanly above NOS button)
             var speedBox = CreateGlassBox("SpeedBox", _hudPanel.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-28, 166), new Vector2(260, 108));
-            _hudSpeed = CreateText(speedBox.transform, "0", 62, NitroPalette.NeonCyan, new Vector2(0, 10), new Vector2(190, 74), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _hudSpeed = CreateText(speedBox.transform, "0", 62, NitroPalette.FromHex(0x38BDF8), new Vector2(0, 10), new Vector2(190, 74), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
             CreateText(speedBox.transform, "KM/H", 18, NitroPalette.MutedSilver, new Vector2(0, -34), new Vector2(120, 24), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
 
             var nitroTrack = CreateBoxImage(_hudPanel.transform, NitroPalette.GlassPanel, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 32), new Vector2(540, 26));
@@ -474,10 +797,9 @@ namespace NitroApex.UI
             _hudNitroFill.sprite = ProceduralIconFactory.RoundedPanel();
             _hudNitroFill.type = Image.Type.Filled;
             _hudNitroFill.fillMethod = Image.FillMethod.Horizontal;
-            _hudNitroFill.color = NitroPalette.NeonCyan;
+            _hudNitroFill.color = NitroPalette.FromHex(0x38BDF8);
             Stretch(fillGo.GetComponent<RectTransform>());
 
-            // Touch racing controls
             CreateHoldButton(_hudPanel.transform, NitroIconId.Left, AnchorPresets.BottomLeft, new Vector2(28, 28), held => touchLeftHeld = held);
             CreateHoldButton(_hudPanel.transform, NitroIconId.Right, AnchorPresets.BottomLeft, new Vector2(168, 28), held => touchRightHeld = held);
             CreateHoldButton(_hudPanel.transform, NitroIconId.Wheel, AnchorPresets.BottomRight, new Vector2(-176, 28), held => touchDriftHeld = held);
@@ -495,7 +817,7 @@ namespace NitroApex.UI
             _pausePatchLabel = CreateText(shieldRow.transform, SecurityPatchManager.DefaultPatchLevel, 26, NitroPalette.Emerald, Vector2.zero, new Vector2(200, 40), TextAnchor.MiddleLeft, AnchorPresets.MiddleCenter);
 
             var acts = CreateRow(card.transform, "PauseActs", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 10), new Vector2(620, 96), 18);
-            CreateIconButton(acts.transform, NitroIconId.SoundOn, NitroPalette.PureWhite, "SFX", () => bootstrap.ToggleSound(), new Vector2(180, 82));
+            CreateIconButton(acts.transform, NitroIconId.SoundOn, Color.white, "SFX", () => bootstrap.ToggleSound(), new Vector2(180, 82));
             CreateIconButton(acts.transform, NitroIconId.Play, NitroPalette.Emerald, "GO", () => bootstrap.ResumeOrCloseSettings(), new Vector2(180, 82));
             CreateIconButton(acts.transform, NitroIconId.Garage, NitroPalette.NitroAmber, "HOME", () => bootstrap.ReturnHome(), new Vector2(180, 82));
         }
@@ -507,13 +829,13 @@ namespace NitroApex.UI
             var card = CreateGlassBox("ResCard", _resultsPanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760, 480));
             _resultsRank = CreateText(card.transform, "P1", 86, NitroPalette.GoldStar, new Vector2(0, 130), new Vector2(400, 100), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
             _resultsStars = CreateText(card.transform, "3/3 ★", 36, NitroPalette.GoldStar, new Vector2(0, 56), new Vector2(300, 50), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
-            _resultsTime = CreateText(card.transform, "00:45.2", 34, NitroPalette.PureWhite, new Vector2(-140, -6), new Vector2(240, 48), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
-            _resultsCoins = CreateText(card.transform, "+2,500", 34, NitroPalette.NitroAmber, new Vector2(140, -6), new Vector2(240, 48), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
-            _resultsStats = CreateText(card.transform, "KO 0 • STUNT 0", 24, NitroPalette.HeroCyan, new Vector2(0, -58), new Vector2(460, 38), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _resultsTime = CreateText(card.transform, "00:45.2", 34, Color.white, new Vector2(-150, -6), new Vector2(240, 48), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _resultsCoins = CreateText(card.transform, "+2,500 PTS", 32, NitroPalette.NitroAmber, new Vector2(150, -6), new Vector2(260, 48), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _resultsStats = CreateText(card.transform, "KO 0 • STUNT 0", 24, NitroPalette.FromHex(0x38BDF8), new Vector2(0, -58), new Vector2(460, 38), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
 
             var btns = CreateRow(card.transform, "ResBtns", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 44), new Vector2(640, 90), 18);
             CreateIconButton(btns.transform, NitroIconId.Garage, NitroPalette.MutedSilver, "HOME", () => bootstrap.ReturnHome(), new Vector2(180, 78));
-            CreateIconButton(btns.transform, NitroIconId.Track, NitroPalette.HeroCyan, "AGAIN", () => bootstrap.LaunchSoloRace(), new Vector2(180, 78));
+            CreateIconButton(btns.transform, NitroIconId.Track, NitroPalette.FromHex(0x38BDF8), "AGAIN", () => bootstrap.LaunchSoloRace(), new Vector2(180, 78));
             CreateIconButton(btns.transform, NitroIconId.Play, NitroPalette.Emerald, "NEXT", () => bootstrap.NextTrackRace(), new Vector2(180, 78));
         }
 
@@ -523,9 +845,10 @@ namespace NitroApex.UI
             CreateBoxImage(_adPanel.transform, NitroPalette.DeepVoid, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
             var card = CreateGlassBox("AdStage", _adPanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(1180, 560));
-            CreateText(card.transform, "AD", 22, NitroPalette.MutedSilver, new Vector2(28, -24), new Vector2(60, 32), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
-            _adTimerText = CreateText(card.transform, "30s", 34, NitroPalette.PureWhite, new Vector2(-34, -24), new Vector2(110, 44), TextAnchor.MiddleRight, AnchorPresets.TopRight);
-            _adCodeText = CreateText(card.transform, "APEX-GT", 78, NitroPalette.NeonCyan, Vector2.zero, new Vector2(820, 120), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _adBadgeText = CreateText(card.transform, "REWARDED 30s • NO SKIP", 20, NitroPalette.MutedSilver, new Vector2(28, -24), new Vector2(420, 32), TextAnchor.MiddleLeft, AnchorPresets.TopLeft);
+            _adTimerText = CreateText(card.transform, "30s", 34, Color.white, new Vector2(-34, -24), new Vector2(140, 44), TextAnchor.MiddleRight, AnchorPresets.TopRight);
+            _adCodeText = CreateText(card.transform, "APEX-GT", 76, NitroPalette.FromHex(0x38BDF8), new Vector2(0, 22), new Vector2(820, 110), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _adContextText = CreateText(card.transform, "", 24, Color.white, new Vector2(0, -64), new Vector2(920, 42), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
 
             var bar = CreateBoxImage(card.transform, NitroPalette.DeepShadow, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 38), new Vector2(1040, 24));
             var fillGo = new GameObject("AdFill");
@@ -544,7 +867,6 @@ namespace NitroApex.UI
             var abandonObj = CreateIconButton(_adPanel.transform, NitroIconId.Lock, NitroPalette.RaceRed, "X", () => bootstrap.OnAdRequestAbandon(), new Vector2(72, 72), AnchorPresets.TopLeft, new Vector2(36, -36));
             _adAbandonBtn = abandonObj.GetComponent<Button>();
 
-            // Forfeit confirm modal
             _adForfeitModal = CreateFullRect("ForfeitModal", _adPanel.transform);
             CreateBoxImage(_adForfeitModal.transform, NitroPalette.DimBackdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var mCard = CreateGlassBox("MCard", _adForfeitModal.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540, 240));
@@ -564,7 +886,7 @@ namespace NitroApex.UI
         }
 
         // ---------------------------------------------------------------------
-        // Layout & Control Builders (100% NitroPalette-sourced)
+        // Layout & Control Builders
         // ---------------------------------------------------------------------
 
         private enum AnchorPresets { TopLeft, TopCenter, TopRight, MiddleLeft, MiddleCenter, BottomLeft, BottomRight }
@@ -617,7 +939,7 @@ namespace NitroApex.UI
             var img = go.AddComponent<Image>();
             img.sprite = ProceduralIconFactory.RoundedPanel();
             img.type = Image.Type.Sliced;
-            img.color = NitroPalette.GlassPanel;
+            img.color = new Color(0.05f, 0.065f, 0.095f, 0.80f);
             SetAnchored(go.GetComponent<RectTransform>(), anchorMin, anchorMax, pos, size);
             return go;
         }
@@ -711,21 +1033,22 @@ namespace NitroApex.UI
             }
             else
             {
-                AddIcon(go.transform, icon, accent, new Vector2(16, 0), new Vector2(Mathf.Min(34f, size.y * 0.45f), Mathf.Min(34f, size.y * 0.45f)), AnchorPresets.MiddleLeft);
-                CreateText(go.transform, label, size.y > 70 ? 24 : 18, NitroPalette.PureWhite, new Vector2(54, 0), new Vector2(size.x - 62, size.y), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
+                float icSz = Mathf.Min(30f, size.y * 0.44f);
+                AddIcon(go.transform, icon, accent, new Vector2(14, 0), new Vector2(icSz, icSz), AnchorPresets.MiddleLeft);
+                CreateText(go.transform, label, size.y > 70 ? 22 : 16, Color.white, new Vector2(48, 0), new Vector2(size.x - 56, size.y), TextAnchor.MiddleCenter, AnchorPresets.MiddleLeft);
             }
             return go;
         }
 
         private void CreateCircleButton(Transform parent, NitroIconId icon, Vector2 anchor, Vector2 pos, Action onClick)
         {
-            var go = CreateIconButton(parent, icon, NitroPalette.PureWhite, "", onClick, new Vector2(72, 72));
-            SetAnchored(go.GetComponent<RectTransform>(), anchor, anchor, pos, new Vector2(72, 72));
+            var go = CreateIconButton(parent, icon, Color.white, "", onClick, new Vector2(68, 68));
+            SetAnchored(go.GetComponent<RectTransform>(), anchor, anchor, pos, new Vector2(68, 68));
         }
 
         private void CreateHoldButton(Transform parent, NitroIconId icon, AnchorPresets anchor, Vector2 pos, Action<bool> onHold)
         {
-            var go = CreateIconButton(parent, icon, NitroPalette.HeroCyan, "", null, new Vector2(124, 112), anchor, pos);
+            var go = CreateIconButton(parent, icon, NitroPalette.FromHex(0x38BDF8), "", null, new Vector2(124, 112), anchor, pos);
             var trigger = go.AddComponent<EventTrigger>();
             var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
             down.callback.AddListener(_ => onHold(true));
