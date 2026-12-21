@@ -31,3 +31,16 @@ node --test server/test/server.test.mjs
 node server/server.js
 ```
 Listens on port `8080` by default (`PORT` env var supported). On the Android emulator, `http://10.0.2.2:8080` connects automatically; on a physical phone on the same Wi-Fi, tap the Server IP icon in the Multiplayer Lobby and enter `http://<YOUR_PC_LAN_IP>:8080`.
+
+## Unity 6.7 URP 3D Edition (`unity/`)
+An upgraded **Unity `6000.7.1f1` URP 3D** edition lives alongside the native Android app in `unity/`, reusing the same `server/server.js` WebSocket/REST multiplayer backend.
+- **Rendering & Art**: Custom URP HLSL clearcoat/chrome/chameleon supercar shader (`Universal Render Pipeline/NitroSupercar`), custom procedural skybox (`NitroApex/Skybox`), ACES Filmic post-processing (`Bloom`, `Tonemapping`, `Vignette`, `ColorAdjustments`), lofted wedge supercar body + teardrop canopy, radial glow particles/underglow, and wet asphalt URP Lit track ribbons across all 6 biomes.
+- **Privacy & Ads**: Created with `--no-cloud` (no Unity Developer Data), strips `com.google.android.gms.permission.AD_ID` via `tools:node="remove"`, sets `allowBackup="false"`, encrypts local profiles via AES-256-CBC + HMAC-SHA256 (`SecurityVault`), uses generic `User-Agent: NitroApex3D/1.0`, and enforces `10s` skippable post-mission interstitials plus strictly non-skippable `30s`/`60s` rewarded unlocks (`AdSessionStateMachine`).
+- **Build & Test (Unity CLI)**:
+  ```powershell
+  # EditMode unit tests (6/6 passing)
+  unity test unity --mode EditMode --output unity/Logs/editmode-results.xml
+
+  # Android IL2CPP APK build (output: unity/Builds/Android/NitroApex3D_Unity.apk)
+  unity build unity --profile Android --allow-dirty-build --output unity/Builds/Android/NitroApex3D_Unity.apk
+  ```

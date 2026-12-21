@@ -11,3 +11,15 @@ local.properties
 app/build/
 build/
 node_modules/
+
+# Unity 6.7 project generated folders
+unity/Library/
+unity/Temp/
+unity/Obj/
+unity/Build/
+unity/Builds/
+unity/Logs/
+unity/UserSettings/
+unity/Assets/Captures/
+unity/*.csproj
+unity/*.sln

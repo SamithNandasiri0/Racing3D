@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using NitroApex.Core;
+using NitroApex.Rendering;
+using UnityEngine;
+
+namespace NitroApex.Physics
+{
+    public class RaceManager : MonoBehaviour
+    {
+        public RacePhase phase = RacePhase.COUNTDOWN;
+        public float countdownTimer = 3.0f;
+        public int countdownNumber = 3;
+        public float raceTimeSec;
+        public TrackSpec currentTrack;
+        public TrackSpline currentSpline;
+        public RaceMode currentMode = RaceMode.CLASSIC;
+        public ArcadeCarController playerCar;
+        public List<ArcadeCarController> allCars = new List<ArcadeCarController>();
+        public List<TrackBottleRef> bottles = new List<TrackBottleRef>();
+
+        private GameObject _trackRoot;
+        private GameObject _carsRoot;
+        private ProceduralTrackBuilder _trackBuilder;
+        private Action<RaceResult> _onRaceFinished;
+        private bool _finishRaised;
+        private float[] _aiLaneTargets = new float[6];
+        private float[] _aiSkillFactors = new float[6];
+
+        public void StartRace(TrackSpec track, RaceMode mode, SupercarId playerCarId, CarUpgradeState playerUpgrades, CarCustomization playerCustom, string playerBadge, Action<RaceResult> onFinished)
+        {
+            Cleanup();
+            currentTrack = track;
+            currentMode = mode;
+            currentSpline = new TrackSpline(track);
+            _onRaceFinished = onFinished;
+            _finishRaised = false;
+            phase = RacePhase.COUNTDOWN;
+            countdownTimer = 3.0f;
+            countdownNumber = 3;
+            raceTimeSec = 0f;
+
+            if (_trackBuilder == null) _trackBuilder = gameObject.AddComponent<ProceduralTrackBuilder>();
+            _trackRoot = _trackBuilder.BuildTrack(track, currentSpline, out bottles);
+            _carsRoot = new GameObject("RaceGrid");
+
+            // Spawn 6-car grid (player + 5 competitive AI rivals)
+            int gridSize = mode == RaceMode.TIME_ATTACK ? 1 : 6;
+            string[] botBadges = { "RYU", "KAI", "NOVA", "VEX", "ZARA" };
+            int[] botPaints =
+            {
+                unchecked((int)0xFFFF1E42), unchecked((int)0xFFFF9E00),
+                unchecked((int)0xFF00E676), unchecked((int)0xFFE100FF), unchecked((int)0xFF2962FF)
+            };
+
+            for (int i = 0; i < gridSize; i++)
+            {
+                bool isP = (i == 0);
+                SupercarId carId = isP ? playerCarId : SupercarCatalog.AllCars[(i + (int)playerCarId) % SupercarCatalog.AllCars.Length].id;
+                var spec = SupercarCatalog.Get(carId);
+                var custom = isP ? playerCustom : new CarCustomization
+                {
+                    paintArgb = botPaints[(i - 1) % botPaints.Length],
+                    underglowArgb = spec.defaultUnderglowArgb,
+                    wheelStyle = (WheelStyle)(i % 4),
+                    diffuserStyle = (DiffuserStyle)(i % 4),
+                    lightKitStyle = (LightKitStyle)(i % 5)
+                };
+                var rig = ProceduralSupercarBuilder.BuildSupercar(carId, custom, _carsRoot.transform);
+                var ctrl = rig.gameObject.AddComponent<ArcadeCarController>();
+
+                float startS = isP ? 12f : 12f + i * 5.2f;
+                float startLane = (i % 2 == 0) ? -2.8f : 2.8f;
+                ctrl.Initialize(currentSpline, spec, isP ? playerUpgrades : new CarUpgradeState(), rig, startS, startLane,
+                    isP ? "player" : "ai_" + i, isP ? playerBadge : botBadges[(i - 1) % botBadges.Length], isP, !isP);
+
+                _aiLaneTargets[i] = startLane;
+                _aiSkillFactors[i] = 0.88f + i * 0.025f;
+                allCars.Add(ctrl);
+                if (isP) playerCar = ctrl;
+            }
+        }
+
+        public void StepRace(float dt, CarInputState playerInput, bool isPaused)
+        {
+            if (isPaused || currentSpline == null || playerCar == null) return;
+
+            if (phase == RacePhase.COUNTDOWN)
+            {
+                countdownTimer -= dt;
+                countdownNumber = Mathf.Max(0, Mathf.CeilToInt(countdownTimer));
+                for (int i = 0; i < allCars.Count; i++) allCars[i].StepSimulation(dt, default, false);
+                if (countdownTimer <= 0f)
+                {
+                    phase = RacePhase.RACING;
+                    countdownNumber = 0;
+                }
+                return;
+            }
+
+            if (phase == RacePhase.RACING)
+            {
+                raceTimeSec += dt;
+            }
+
+            // Animate spinning nitro bottles
+            for (int i = 0; i < bottles.Count; i++)
+            {
+                var b = bottles[i];
+                if (b.active && b.obj != null) b.obj.transform.Rotate(0f, 120f * dt, 0f);
+            }
+
+            // Step player & AI
+            for (int i = 0; i < allCars.Count; i++)
+            {
+                var car = allCars[i];
+                CarInputState inp = car.isPlayer ? playerInput : ComputeAiInput(car, i, dt);
+                car.StepSimulation(dt, inp, phase == RacePhase.RACING);
+
+                // Check ramp triggers
+                for (int r = 0; r < currentTrack.ramps.Count; r++)
+                {
+                    var ramp = currentTrack.ramps[r];
+                    if (Mathf.Abs(car.distanceS - ramp.distanceS) < 4.0f && Mathf.Abs(car.lateralOffset - ramp.lateralOffset) < ramp.halfWidth)
+                        car.LaunchRamp(ramp.type);
+                }
+
+                // Check boost pads
+                for (int bp = 0; bp < currentTrack.boostPads.Count; bp++)
+                {
+                    var pad = currentTrack.boostPads[bp];
+                    if (Mathf.Abs(car.distanceS - pad.distanceS) < 3.5f && Mathf.Abs(car.lateralOffset - pad.lateralOffset) < pad.width * 0.65f)
+                        car.HitBoostPad();
+                }
+
+                // Check nitro bottles
+                for (int bi = 0; bi < bottles.Count; bi++)
+                {
+                    var b = bottles[bi];
+                    if (!b.active) continue;
+                    if (Mathf.Abs(car.distanceS - b.distanceS) < 3.2f && Mathf.Abs(car.lateralOffset - b.lateralOffset) < 2.2f)
+                    {
+                        car.CollectNitroBottle(b.isGold);
+                        if (car.isPlayer)
+                        {
+                            b.active = false;
+                            if (b.obj != null) b.obj.SetActive(false);
+                        }
+                    }
+                }
+            }
+
+            // Simple high-speed takedown collisions
+            for (int i = 0; i < allCars.Count; i++)
+            {
+                for (int j = i + 1; j < allCars.Count; j++)
+                {
+                    var a = allCars[i];
+                    var b = allCars[j];
+                    if (a.isWrecked || b.isWrecked || a.isAirborne || b.isAirborne) continue;
+                    float dist = Vector3.Distance(a.transform.position, b.transform.position);
+                    if (dist < 2.35f)
+                    {
+                        float push = (a.lateralOffset < b.lateralOffset) ? -1f : 1f;
+                        a.lateralOffset += push * 0.9f;
+                        b.lateralOffset -= push * 0.9f;
+                        if (a.nitroStage == NitroStage.SHOCKWAVE || a.speedMs > b.speedMs + 10f)
+                        {
+                            b.TriggerWreck();
+                            a.takedowns++;
+                            a.nitroLevel = Mathf.Clamp01(a.nitroLevel + 0.35f);
+                        }
+                        else if (b.nitroStage == NitroStage.SHOCKWAVE || b.speedMs > a.speedMs + 10f)
+                        {
+                            a.TriggerWreck();
+                            b.takedowns++;
+                            b.nitroLevel = Mathf.Clamp01(b.nitroLevel + 0.35f);
+                        }
+                    }
+                }
+            }
+
+            // Update standings
+            var sorted = new List<ArcadeCarController>(allCars);
+            sorted.Sort((x, y) => y.totalProgressMeters.CompareTo(x.totalProgressMeters));
+            for (int i = 0; i < sorted.Count; i++) sorted[i].rank = i + 1;
+
+            // Elimination check every 25s
+            if (currentMode == RaceMode.ELIMINATION && phase == RacePhase.RACING && raceTimeSec > 25f)
+            {
+                int alive = 0;
+                ArcadeCarController lastAlive = null;
+                for (int i = 0; i < sorted.Count; i++)
+                {
+                    if (!sorted[i].isEliminated) { alive++; lastAlive = sorted[i]; }
+                }
+                if (alive > 1 && Mathf.FloorToInt(raceTimeSec) % 25 == 0 && Mathf.Repeat(raceTimeSec, 1f) < dt * 1.5f && lastAlive != null)
+                {
+                    lastAlive.isEliminated = true;
+                    if (lastAlive.isPlayer && !_finishRaised) FinishRace(sorted);
+                }
+            }
+
+            // Player lap completion check
+            if (!_finishRaised && playerCar.lap > currentTrack.defaultLaps)
+            {
+                FinishRace(sorted);
+            }
+        }
+
+        private CarInputState ComputeAiInput(ArcadeCarController ai, int idx, float dt)
+        {
+            // Gentle rubber-banding keeps races exciting
+            float gap = playerCar.totalProgressMeters - ai.totalProgressMeters;
+            float throttle = Mathf.Clamp(_aiSkillFactors[idx] + gap * 0.002f, 0.72f, 1.0f);
+            if (Mathf.Abs(ai.lateralOffset - _aiLaneTargets[idx]) < 0.8f && UnityEngine.Random.value < dt * 0.35f)
+                _aiLaneTargets[idx] = UnityEngine.Random.Range(-5.5f, 5.5f);
+            float steer = Mathf.Clamp((_aiLaneTargets[idx] - ai.lateralOffset) * 0.35f, -0.8f, 0.8f);
+            int nitroSeq = ai.lastNitroSeq;
+            if (ai.nitroStage == NitroStage.NONE && ai.nitroLevel > 0.75f && UnityEngine.Random.value < dt * 0.6f)
+                nitroSeq++;
+            return new CarInputState { steer = steer, throttle = throttle, brakeOrDrift = false, nitroTapSeq = nitroSeq };
+        }
+
+        private void FinishRace(List<ArcadeCarController> sorted)
+        {
+            _finishRaised = true;
+            phase = RacePhase.FINISHED;
+            long totalMs = (long)(raceTimeSec * 1000f);
+            playerCar.finishTimeMs = totalMs;
+
+            int pRank = playerCar.rank;
+            int stars = playerCar.isEliminated ? 0 : (pRank == 1 ? 3 : pRank == 2 ? 2 : 1);
+            int coins = playerCar.isEliminated ? 300 : (pRank == 1 ? 2500 : pRank == 2 ? 1500 : pRank == 3 ? 900 : 500) + playerCar.takedowns * 300 + playerCar.stunts * 150;
+
+            var res = new RaceResult
+            {
+                trackId = currentTrack.id,
+                raceMode = currentMode,
+                playerRank = pRank,
+                totalTimeMs = totalMs,
+                starsEarned = stars,
+                coinsEarned = coins,
+                takedowns = playerCar.takedowns,
+                stunts = playerCar.stunts
+            };
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                var c = sorted[i];
+                res.standings.Add(new RacerResultRow
+                {
+                    rank = i + 1, badge = c.badge, carId = c.spec.id,
+                    finishTimeMs = c.isPlayer ? totalMs : totalMs + i * 1150L,
+                    isPlayer = c.isPlayer, eliminated = c.isEliminated
+                });
+            }
+            _onRaceFinished?.Invoke(res);
+        }
+
+        public void Cleanup()
+        {
+            allCars.Clear();
+            bottles.Clear();
+            playerCar = null;
+            if (_trackRoot != null) { Destroy(_trackRoot); _trackRoot = null; }
+            if (_carsRoot != null) { Destroy(_carsRoot); _carsRoot = null; }
+        }
+    }
+}

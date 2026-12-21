@@ -141,3 +141,37 @@ flowchart LR
 | **Android Lint Static Analysis** | `.\gradlew.bat lintDebug` & `lintVitalRelease` | **0 Errors, 0 Warnings** | Inspected [lint-results-debug.xml](file:///c:/Projects/Android_Apps/Racing3D/app/build/reports/lint-results-debug.xml) directly (`<issues format="6" by="lint 8.7.3">\n</issues>`) |
 | **Debug, R8 Release APK & Play Store AAB** | `.\gradlew.bat assembleDebug assembleRelease bundleRelease` | **PASS** | [app-debug.apk](file:///c:/Projects/Android_Apps/Racing3D/app/build/outputs/apk/debug/app-debug.apk) (`10,103,891` bytes), [app-release.apk](file:///c:/Projects/Android_Apps/Racing3D/app/build/outputs/apk/release/app-release.apk) (`1,513,723` bytes), [app-release.aab](file:///c:/Projects/Android_Apps/Racing3D/app/build/outputs/bundle/release/app-release.aab) (`3,612,205` bytes) |
 | **Play Store Documentation** | [SECURITY_AND_PLAYSTORE_GUIDE.md](file:///c:/Projects/Android_Apps/Racing3D/SECURITY_AND_PLAYSTORE_GUIDE.md) | **CREATED** | Complete zero-tracking privacy summary, Play Data Safety guide, ad rules, and 60-day security patch SOP |
+
+---
+
+## 8. Unity 6.7 URP 3D Upgrade & Build Verification
+
+### Environment & Installed Packages
+- **Unity Editor**: `6000.7.1f1` (`Unity Personal`, terms accepted, project created with `--no-cloud`)
+- **Unity CLI**: `1.4.0`
+- **Android Build Support (11 modules)**: `android`, `android-open-jdk-17.0.21.1+2`, `android-ndk-r27c`, `cmake-3.22.1`, `android-sdk-build-tools-36.0.0`, `android-sdk-platform-tools-37.0.1`, `android-sdk-platforms-34`, `android-sdk-platforms-36`, `android-sdk-platforms-37.0`, `android-sdk-command-line-tools-21.0`, `android-sdk-ndk-tools`
+- **Key Packages**: `com.unity.template.urp-blank` `17.3.2`, `com.unity.pipeline` `1.2.0`, `com.unity.cinemachine` `3.1.8`
+
+### Automated Test & Build Proof
+| Check | Result | Evidence |
+| :--- | :--- | :--- |
+| **Unity EditMode Tests** | **6 / 6 PASSED** (`0.199s`, exit `0`) | [editmode-results.xml](file:///c:/Projects/Android_Apps/Racing3D/unity/Logs/editmode-results.xml) (`AdStateMachine_ClampsClockJumps_AndFreezesWhenPaused`, `CatalogsAndTrackSplines_AreValid`, `NetworkAndPatchManager_EnforceTlsAnd60DayCadence`, `PostMissionAd_Enforces10sSkipLock_AndClaimsOnce`, `RewardedAds_BlockSkip_AndRequireFull30sOr60s`, `SecurityVault_EncryptsRejectsTamper_AndSanitizes`) |
+| **Unity Editor Console** | **0 errors** (`counts: {"error":0,"warn":22,"log":1}`) | Verified via `unity command console get --since 0 --level error`; remaining warnings are non-fatal `UAL0010`/`UAL0013` static-cleanup, `UAC1001` serialization, and `UAC0009` `DEVELOPMENT_BUILD` notices |
+| **Android IL2CPP APK Build** | **PASSED** (exit `0`, `0` editor errors, `0` build errors) | [NitroApex3D_Unity.apk](file:///c:/Projects/Android_Apps/Racing3D/unity/Builds/Android/NitroApex3D_Unity.apk) — **`35,809,832` bytes** (`~34.15 MB`), provenance [NitroApex3D_Unity.provenance.json](file:///c:/Projects/Android_Apps/Racing3D/unity/Builds/Android/NitroApex3D_Unity.provenance.json) (`3,634` bytes) |
+| **Build Fixes Applied** | Resolved manifest merger conflict | Removed duplicate `android:label="Nitro Apex 3D"` from `unity/Assets/Plugins/Android/AndroidManifest.xml` so Unity's `@string/app_name` merges cleanly while keeping `allowBackup="false"` and `AD_ID` removal (`tools:node="remove"`) |
+
+### Visual Scorecard (Pass 1 → Pass 3 Live Game View)
+Scene machine baseline: `scene=Assets/Scenes/Main.unity | urpHdr=True | camPost=True | volComps=4 | sky=NitroApex/Skybox | defaultMats=0`.
+
+Captures inspected: [01_home_v3.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/01_home_v3.png), [02_garage_v3.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/02_garage_v3.png), [03_race_v3.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/03_race_v3.png).
+
+| Axis | Pass 1 | Pass 3 | Evidence |
+| :--- | :---: | :---: | :--- |
+| `palette_discipline` | `3/5` | **`4/5`** | Cohesive dark navy/wet-asphalt ground with `NitroPalette` neon accents; lifted `CRB` paint chip reads clearly against the dark Garage dock |
+| `style_uniformity` | `2/5` | **`4/5`** | Consistent sleek low-poly neon arcade look across sculpted car, turntable, arches, boost pad, ramp, skyline, and symbol-first HUD |
+| `lighting_depth` | `2/5` | **`4/5`** | URP HDR + ACES + Bloom (`volComps=4`) + custom skybox + URP Lit dark asphalt create sharp contrast against glowing cyan curbs/boost pads and underglow halo |
+| `silhouette` | `2/5` | **`4/5`** | Low-slung lofted wedge body with lowered swept teardrop canopy reads cleanly in 3/4 showcase and upright rear chase views (`00:00.9` in Race) |
+| `ui_intentionality` | `3/5` | **`4/5`** | Clean single-line Garage paint pills and zero overlap across Home, Garage, and Race HUD (`356 KM/H` sits cleanly above `NOS`) |
+| `feedback_visibility` | `3/5` | **`4/5`** | Live `24K` gold paint + violet light + plasma diffuser preview in Garage; green perfect-nitro bar, dual exhaust cones, soft radial sparks, and boost pad pop clearly in Race |
+
+> **Note**: On-device Android runtime testing was not executed in this environment because no physical Android device or emulator is attached.
