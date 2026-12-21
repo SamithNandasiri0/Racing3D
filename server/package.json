@@ -1,0 +1,13 @@
+{
+  "name": "nitro-apex-racing-server",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js HTTP REST and RFC 6455 WebSocket multiplayer server for Nitro Apex 3D",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/server.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
