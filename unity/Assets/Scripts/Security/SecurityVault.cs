@@ -149,7 +149,7 @@ namespace NitroApex.Security
                 profile.UnlockCar(SupercarCatalog.StarterUnlocked[i]);
 
             if (!profile.IsCarUnlocked(profile.selectedCarId))
-                profile.selectedCarId = SupercarId.NISSAN_370Z_NISMO;
+                profile.selectedCarId = SupercarId.VEKTOR_88_GT;
 
             if (profile.carAdProgress == null) profile.carAdProgress = new List<CarAdProgressEntry>();
             for (int i = profile.carAdProgress.Count - 1; i >= 0; i--)
@@ -206,7 +206,7 @@ namespace NitroApex.Security
                 playerId = "apex_" + Guid.NewGuid().ToString("N").Substring(0, 8),
                 badge = "APEX",
                 credits = 500,
-                selectedCarId = SupercarId.NISSAN_370Z_NISMO,
+                selectedCarId = SupercarId.VEKTOR_88_GT,
                 selectedTrackId = TrackId.TOKYO_NEON,
                 selectedRaceMode = RaceMode.CLASSIC,
                 unlockedCosmetics = CosmeticCatalog.DefaultUnlockedIds(),

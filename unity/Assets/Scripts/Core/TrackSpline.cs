@@ -162,6 +162,11 @@ namespace NitroApex.Core
             return refined;
         }
 
+        public float FindClosestDistanceS(Vector3 worldPos, float hintDistanceS = -1f)
+        {
+            return ProjectNearest(worldPos, hintDistanceS, out _).distanceS;
+        }
+
         public static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
         {
             float t2 = t * t;

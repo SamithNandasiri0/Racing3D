@@ -34,7 +34,7 @@ namespace NitroApex.Network
         private string _baseUrl = "http://127.0.0.1:8080";
         private string _playerId = "apex_local";
         private string _badge = "APEX";
-        private SupercarId _carId = SupercarId.NISSAN_GTR_NISMO;
+        private SupercarId _carId = SupercarId.VEKTOR_88_GT;
         private Action<SecurityPatchInfo> _onPatchInfo;
 
         public void Configure(string serverUrl, string playerId, string badge, SupercarId carId, Action<SecurityPatchInfo> onPatchInfo)

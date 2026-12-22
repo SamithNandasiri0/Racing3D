@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 136ffd8ba0b5bb345b1fde57e5027a33, type: 3}
+  m_Name: NitroAssetDatabase
+  m_EditorClassIdentifier: NitroApex.Runtime::NitroApex.Core.NitroAssetDatabase
+  carPrefabs:
+  - key: kuro
+    prefab: {fileID: -868510445831419290, guid: 997ec0dc01192854192a6eea72ea11c8, type: 3}
+  - key: phantom
+    prefab: {fileID: -868510445831419290, guid: e1bc437a528e5984083ba5ddc7ce1f19, type: 3}
+  - key: s7
+    prefab: {fileID: -868510445831419290, guid: 27b4813762fb3834ea9c7f0afa0e9d65, type: 3}
+  - key: scorch
+    prefab: {fileID: -868510445831419290, guid: d664058936a525e4693a9ada5eaf2c0c, type: 3}
+  - key: shadow
+    prefab: {fileID: -868510445831419290, guid: 55e8a79718feda6438366ed8ce5cce5b, type: 3}
+  - key: silver
+    prefab: {fileID: -868510445831419290, guid: 01f128bab165ca84fa2b53856769a9a9, type: 3}
+  - key: solaris
+    prefab: {fileID: -868510445831419290, guid: 5c181b36f3585734395a0aab4fd8ab8e, type: 3}
+  - key: stratos
+    prefab: {fileID: -868510445831419290, guid: 2ac425a51aea26843af51091a270f563, type: 3}
+  - key: titan
+    prefab: {fileID: -868510445831419290, guid: a2973a175c81a5940b603aa58e3648b4, type: 3}
+  - key: valkor
+    prefab: {fileID: -868510445831419290, guid: 55c76aca5c7ef2a4a8cdbf4c8b185af2, type: 3}
+  - key: veloce
+    prefab: {fileID: -868510445831419290, guid: f690b6e7fe3ff594cbbf6dafeb59dfcc, type: 3}
+  - key: venom
+    prefab: {fileID: -868510445831419290, guid: ed876b1d28799d4439f7e016723571de, type: 3}
+  - key: evx
+    prefab: {fileID: -5071004908127032795, guid: fb5427e35a945ac47ad1c0c612aabb28, type: 3}
+  - key: lmh
+    prefab: {fileID: 8844683759179515122, guid: 6448d21968fb9eb4e8a653a044612ace, type: 3}
+  - key: raid
+    prefab: {fileID: 7185578162869635527, guid: 1da80941fe5deb34b95930d6ebd3f4b0, type: 3}
+  - key: v88
+    prefab: {fileID: 8038569535360212898, guid: b48f395d349213643a236d32c1b98cef, type: 3}
+  envPrefabs:
+  - key: bridge
+    prefab: {fileID: -868510445831419290, guid: 58659e9c64d78e748b5859c5801e790f, type: 3}
+  - key: cliff
+    prefab: {fileID: -868510445831419290, guid: 21aa2ce66fd50994dbc2dc95819bf951, type: 3}
+  - key: dealer
+    prefab: {fileID: -868510445831419290, guid: 5fecb736fcc6b18409c4494cb5fef166, type: 3}
+  - key: deco
+    prefab: {fileID: -868510445831419290, guid: 176e1cd2fc72af84da253dfe793277ae, type: 3}
+  - key: glass
+    prefab: {fileID: -868510445831419290, guid: 9561118ab89107f4bbef44be05f65874, type: 3}
+  - key: lamp
+    prefab: {fileID: -868510445831419290, guid: 6345db795ccb7694cad5cf83dc48e230, type: 3}
+  - key: office
+    prefab: {fileID: -868510445831419290, guid: d49a26636f7596545a19a0b09622a130, type: 3}
+  - key: palm
+    prefab: {fileID: -868510445831419290, guid: db2f69b25fbc38f46857b15062eee09a, type: 3}
+  - key: spire
+    prefab: {fileID: -868510445831419290, guid: b9d6f5a395fef6e4bb6b1e2ec620a4f0, type: 3}
+  pbrTextures:
+  - key: asphalt
+    diffuse: {fileID: 2800000, guid: ad2f75d408efd1445aa550747103b2e1, type: 3}
+    normalGl: {fileID: 2800000, guid: bbe1485cefaffb545b6548097ba7f821, type: 3}
+  - key: floor
+    diffuse: {fileID: 2800000, guid: 9e8ed793615d0f74d973a264bdede6b8, type: 3}
+    normalGl: {fileID: 2800000, guid: 85d899e7f9dd00a4586f40328fc5d6d9, type: 3}
+  - key: grass
+    diffuse: {fileID: 2800000, guid: d707e4c3712ae4f47bd71b1cf8d77da6, type: 3}
+    normalGl: {fileID: 2800000, guid: aa55acc7010d4ba4daadcef93b8b47f5, type: 3}
+  - key: rock
+    diffuse: {fileID: 2800000, guid: b1fdb1570ecd530438ac68e5e3f68d26, type: 3}
+    normalGl: {fileID: 2800000, guid: 0bd082e0947700742bb6bd7bf1a1ff62, type: 3}
+  hdriShowroom: {fileID: 2800000, guid: 0961e82d5865d314286b670c18426cad, type: 3}
+  hdriDaySky: {fileID: 2800000, guid: 90a2fe799c54c9e4d9993b7840b286aa, type: 3}
+  hdriSunset: {fileID: 0}
+  realCarShader: {fileID: 4800000, guid: 3ecde484f3b09e5468e6d5a1637b9088, type: 3}
+  skyboxShader: {fileID: 108, guid: 0000000000000000f000000000000000, type: 0}

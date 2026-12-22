@@ -68,7 +68,7 @@ namespace NitroApex.Physics
                     diffuserStyle = (DiffuserStyle)(i % 4),
                     lightKitStyle = (LightKitStyle)(i % 5)
                 };
-                var rig = ProceduralSupercarBuilder.BuildSupercar(carId, custom, _carsRoot.transform);
+                var rig = RealCarAssembler.BuildSupercar(carId, custom, _carsRoot.transform, false);
                 var ctrl = rig.gameObject.AddComponent<ArcadeCarController>();
 
                 float startS = isP ? 12f : 12f + i * 5.2f;
@@ -163,9 +163,10 @@ namespace NitroApex.Physics
                     float dist = Vector3.Distance(a.transform.position, b.transform.position);
                     if (dist < 2.35f)
                     {
-                        float push = (a.lateralOffset < b.lateralOffset) ? -1f : 1f;
-                        a.lateralOffset += push * 0.9f;
-                        b.lateralOffset -= push * 0.9f;
+                        Vector3 pushDir = (a.transform.position - b.transform.position).normalized;
+                        if (pushDir.sqrMagnitude < 0.01f) pushDir = a.transform.right;
+                        if (a.body != null) a.body.AddForce(pushDir * (a.body.mass * 3.8f), ForceMode.Impulse);
+                        if (b.body != null) b.body.AddForce(-pushDir * (b.body.mass * 3.8f), ForceMode.Impulse);
                         if (a.nitroStage == NitroStage.SHOCKWAVE || a.speedMs > b.speedMs + 10f)
                         {
                             b.TriggerWreck();
@@ -212,14 +213,19 @@ namespace NitroApex.Physics
 
         private CarInputState ComputeAiInput(ArcadeCarController ai, int idx, float dt)
         {
-            // Gentle rubber-banding keeps races exciting
+            // Look ahead along the real 3D spline and steer smoothly with WheelColliders
+            float lookAheadS = currentSpline.WrapDistance(ai.distanceS + 18f + ai.speedMs * 0.45f);
+            if (UnityEngine.Random.value < dt * 0.25f)
+                _aiLaneTargets[idx] = UnityEngine.Random.Range(-5.2f, 5.2f);
+            SplineFrame targetFrame = currentSpline.Evaluate(lookAheadS);
+            Vector3 targetPt = targetFrame.position + targetFrame.right * _aiLaneTargets[idx];
+            Vector3 localTarget = ai.transform.InverseTransformPoint(targetPt);
+            float steer = Mathf.Clamp(localTarget.x / Mathf.Max(6f, Mathf.Abs(localTarget.z)), -0.95f, 0.95f);
+
             float gap = playerCar.totalProgressMeters - ai.totalProgressMeters;
             float throttle = Mathf.Clamp(_aiSkillFactors[idx] + gap * 0.002f, 0.72f, 1.0f);
-            if (Mathf.Abs(ai.lateralOffset - _aiLaneTargets[idx]) < 0.8f && UnityEngine.Random.value < dt * 0.35f)
-                _aiLaneTargets[idx] = UnityEngine.Random.Range(-5.5f, 5.5f);
-            float steer = Mathf.Clamp((_aiLaneTargets[idx] - ai.lateralOffset) * 0.35f, -0.8f, 0.8f);
             int nitroSeq = ai.lastNitroSeq;
-            if (ai.nitroStage == NitroStage.NONE && ai.nitroLevel > 0.75f && UnityEngine.Random.value < dt * 0.6f)
+            if (ai.nitroStage == NitroStage.NONE && ai.nitroLevel > 0.78f && Mathf.Abs(steer) < 0.25f && UnityEngine.Random.value < dt * 0.5f)
                 nitroSeq++;
             return new CarInputState { steer = steer, throttle = throttle, brakeOrDrift = false, nitroTapSeq = nitroSeq };
         }

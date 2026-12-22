@@ -17,9 +17,14 @@ unity/Library/
 unity/Temp/
 unity/Obj/
 unity/Build/
+unity/build/
 unity/Builds/
 unity/Logs/
 unity/UserSettings/
+unity/.utmp/
+unity/.agents/
+unity/.cline/
+.kotlin/
 unity/Assets/Captures/
 unity/*.csproj
 unity/*.sln

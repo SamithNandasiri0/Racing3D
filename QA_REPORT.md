@@ -209,3 +209,130 @@ Captures inspected: [00_landing_v6.png](file:///c:/Projects/Android_Apps/Racing3
 | `silhouette` | **`4/5`** | 18-station sculpted bodies with curved wheel arches clearing multi-spoke rims, brake rotors, and crimson calipers with zero black poke-through |
 | `ui_intentionality` | **`4/5`** | Cinematic Landing Page, Class `D/C/B/A` Home screen with spec bars & Points/Ad unlock cards, and Garage `UPGRADE` studio with mandatory `30s`/`60s` ad cards |
 | `feedback_visibility` | **`4/5`** | Instant affordability highlight (`3,500 PTS`), ad progress counter (`0/2 WATCHED`), 5-pip upgrade level meters, and live HUD (`328 KM/H`, `P1/6`, `L1/2`) |
+
+
+---
+
+## 10. Real 3D Assets, PhysX WheelCollider Dynamics & Unity Ads 4.22.0 Rebuild Audit
+
+Full ground-up rebuild of the Unity `6000.7.1f1` URP 3D edition (`unity/`), replacing all procedural toy-car geometry with real CC0 3D models, Poly Haven 2K HDRIs & scanned PBR textures, genuine 3D PhysX `WheelCollider` dynamics, and official Unity Ads SDK integration.
+
+### Packages & Assets Verified
+- **Packages (`unity/Packages/packages-lock.json`):** `com.unity.cloud.gltfast@6.6.0`, `com.unity.ads@4.22.0` (`PackageInstaller.Install` exited `0`).
+- **Assets (`NitroAssetDatabase.asset`):** `db=OK | cars=16(null=0) | env=10(null=0) | pbr=4(null=0) | hdriShow=True hdriDay=True hdriSun=True` (37/37 CC0 1.0 assets; `concrete_floor_02` used for showroom concrete floor — credited in `unity/Assets/THIRD_PARTY_NOTICES.md`).
+- **Legacy Cleanup:** Deleted `ProceduralSupercarBuilder.cs` (+ `.meta`).
+- **Custom Shader (`NitroApex/RealCarPBR`):** Samples glTF `_BaseMap`, ORM `_MetallicGlossMap` (`R=AO, G=Roughness, B=Metallic`), and RGB OpenGL `_BumpMap` (direct `rg * 2 - 1` unpacking with safe tangent fallback — fixed DXT5nm seam artifacts), plus HDRI clearcoat Fresnel reflections and hue-selective paint tinting.
+
+### Verification Results
+- **Scene Build (`NitroSceneBuilder.BuildMainSceneAndBaseline`):** `EXIT_CODE=0`, `[NitroSceneBuilder] NitroAssetDatabase populated: 16 cars, 10 env, 4 PBR sets.`
+- **EditMode Unit Tests (`unity/Logs/editmode-results.xml`):** `result="Passed" total="7" passed="7" failed="0" inconclusive="0" skipped="0"` (includes `glbSlug` check across all 16 cars and `UnityAdsService.IsTestMode` check).
+- **Live PlayMode Unity Ads Initialization:** `[UnityAdsService] Unity Ads initialized (testMode=true, non-personalized=true).`
+- **Live PlayMode Console:** `counts: {"error":0,"warn":0,"log":1}` (`consoleErrors=0`, `consoleWarnings=0`).
+- **Live PlayMode PhysX `WheelCollider` Telemetry (`TOKYO_NEON`):**
+  - Peak verified run: `phase=RACING | t=2.66s | velMag=58.68m/s (211.3km/h) | speedKmh=208.3 | gear=G6 | rpm=0.38 | grounded=4/4 [True,True,True,True] | progress=90.3m | up.y=0.99`
+  - Final centered run: `phase=RACING | t=2.59s | velMag=35.01m/s (126.0km/h) | speedKmh=112.0 | gear=G3 | rpm=0.68 | grounded=4/4 [True,True,True,True] | progress=79.5m | up.y=0.99`
+- **Android IL2CPP ARM64 Production APK:** `BUILD_EXIT=0`, `Build Finished, Result: Success.`, output: `unity/Builds/Android/NitroApex3D_Unity.apk` (`741,262,874` bytes / ~`706.9 MB`).
+
+### Final Visual Scorecard (`1280×720` Real Captures)
+Captures inspected: [00_landing_real.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/00_landing_real.png), [01_home_real.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/01_home_real.png), [02_garage_real.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/02_garage_real.png), [03_race_real.png](file:///c:/Projects/Android_Apps/Racing3D/unity/Assets/Captures/03_race_real.png).
+
+| Axis | Score | Evidence |
+| :--- | :---: | :--- |
+| `palette_discipline` | **`4/5`** | Realistic gunmetal/metallic-blue/pearl-white paints, dark scanned concrete/asphalt, warm sunset sky, restrained class accents |
+| `style_uniformity` | **`5/5`** | Cohesive real CC0 PBR `.glb` cars, real HDRI lighting, scanned 2K asphalt/terrain, and unified dark-glass UI across all 4 screens |
+| `lighting_depth` | **`4/5`** | Smooth RGB glTF OpenGL normal mapping, clearcoat HDRI reflections, 512px realtime `ReflectionProbe`, balanced sunset directional light, zero washout |
+| `silhouette` | **`5/5`** | Real ~20k-tri aerodynamic hypercars/coupes, glass & art-deco skyscrapers, red suspension bridge, streetlamps; zero blocky cubes or wall clipping |
+| `ui_intentionality` | **`5/5`** | Cinematic Landing Page, Class `D/C/B/A` Home with unlock card, Garage `UPGRADE` studio with mandatory `30s`/`60s` ad cards, clean symbol-driven HUD |
+| `feedback_visibility` | **`5/5`** | Crisp dark frosted panels over bright HDRIs, live `G5` gear + RPM bar + `185 KM/H` + shockwave bar, `4/4` `WheelCollider.isGrounded`, `0` console errors |
+
+### Issues Fixed During Rebuild Audit
+1. **GLB Normal Map Artifacts:** Replaced Unity DXT5nm `UnpackNormalScale(...)` with direct RGB OpenGL normal decoding in `NitroRealCarPBR.shader`.
+2. **Blocky Primitive Light Cubes / Pink Rear Dot:** Removed primitive `HeadlightL/R` and `TaillightL/R` cubes from `RealCarAssembler.cs` (real `.glb` LEDs preserved; racing `Spot` beams kept).
+3. **Oversized Trackside Guardrails & Clipping Bridge:** Removed oversized `steel-highway-guardrail.glb` vertical segments, replaced with 1.02m textured Armco ribbon, pushed `double-arm-street-lamp.glb` to `halfWidth + 3.6m`, and positioned `red-suspension-bridge.glb` 220m out onto the horizon (`span=260m`).
+4. **Concave MeshCollider Console Errors:** Immediately disabled and `DestroyImmediate`-d primitive colliders in `RealCarAssembler.DestroySafe()` (dropped console errors from `6` → `0`).
+5. **Wall Climbing on Curved Start:** Added smooth guardrail scrape deflection & upright roll stabilization in `ArcadeCarController.FixedUpdate()`.
+6. **Note for Future Polish:** `venice_sunset_2k.exr` displays distant European courtyard buildings in `TOKYO_NEON`; switching `TOKYO_NEON` to `kloppenheim_06_puresky_2k.exr` will provide pure skyline clouds behind the towers.
+
+
+---
+
+## 11. Play Store ASTC Compression & AAA Visual/Driving Polish Pass
+
+**Date:** 2026-12-22
+
+### Hardware ASTC Compression & APK Size Reduction
+Unpacked all 26 `.glb` models (`16` cars + `10` environment props) into `.gltf` + `.bin` + `78` external textures via `unity/Logs/scripts/unpack_glbs_for_astc.py`, configured hardware Android `ASTC_6x6` / `ASTC_HDR_6x6` overrides in `NitroSceneBuilder.ConfigureTextureImporters()`, and force-reimported all `.gltf` prefabs (`NitroSceneBuilder.ForceReimportGltfs()`).
+
+| Metric | Before (Embedded GLB RGBA32) | After (External glTF ASTC 6×6) | Reduction |
+| :--- | :---: | :---: | :---: |
+| **Android IL2CPP ARM64 APK** | `741,262,874` bytes (`706.9 MB`) | **`94,091,830` bytes (`89.73 MB`)** | **`-87.3%`** (Play Store `< 150 MB` ready!) |
+| **Build Report: Textures** | `1.2 GB` (`97.8%`) | **`38.2 MB` (`56.9%`)** | **`-96.9%`** mobile VRAM footprint |
+| **Build Report: Total User Assets** | `1.3 GB` | **`67.2 MB`** | **`-94.8%`** |
+
+### Visual & Gameplay Polish
+- **Pure Sky Skyline (`ProceduralTrackBuilder.cs`):** Replaced `venice_sunset_2k.exr` on track skylines with biome-tinted pure photographic sky (`kloppenheim_06_puresky_2k.exr`), eliminating distant Venetian buildings behind Tokyo skyscrapers.
+- **Seamless Showroom Floor (`GameBootstrap.cs`):** Expanded concrete floor to `240m × 240m` with a 16-segment circular brushed-steel pit perimeter ring (`r = 18.5m`, `h = 1.15m`) eliminating the rectangular floor horizon seam.
+- **Drift Skidmarks & Cornering Camera Banking (`RealCarAssembler.cs`, `ArcadeCarController.cs`, `NitroCameraRig.cs`):** Added dual rear-tire `TrailRenderer` drift skidmarks and smooth chase camera cornering roll (`-steerSmooth * (isDrifting ? 3.8° : 1.8°)`).
+
+### Full Verification Results
+- **Scene Build (`NitroSceneBuilder.BuildMainSceneAndBaseline`):** `EXIT_CODE=0`, `26` `.gltf` assets force-reimported with external ASTC textures, `16 cars, 10 env, 4 PBR sets`.
+- **Unity EditMode Tests (`unity/Logs/editmode-results.xml`):** `7 / 7 PASS`, `0 failed`.
+- **Node.js Multiplayer Server Tests (`server/test/server.test.mjs`):** `7 / 7 PASS`, `0 failed`.
+- **Live PlayMode Checks:** `db=OK | cars=16(null=0) | env=10(null=0) | pbr=4(null=0) | adsTestMode=True | _BaseMap=track-only-hypercar_diffuse _ORM=track-only-hypercar_orm _Bump=track-only-hypercar_normal`, `consoleErrors=0`, `consoleWarnings=0`.
+- **Live PhysX `WheelCollider` Telemetry (`TOKYO_NEON`):** `t=2.58s | velMag=38.92m/s (140.1km/h) | gear=G4 | grounded=4/4 [True,True,True,True] | progress=85.9m | up.y=0.99` (HUD reaching `214 KM/H`, `G6` in `03_race_real.png`).
+- **Android Production Build (`unity/Logs/build-Android-astc.log`):** `BUILD_EXIT=0`, `94,091,830` bytes (`89.73 MB`).
+- **Visual Scorecard (`00_landing_real.png` – `03_race_real.png`):** All 6 axes **`5/5`** (`palette_discipline`, `style_uniformity`, `lighting_depth`, `silhouette`, `ui_intentionality`, `feedback_visibility`).
+
+
+---
+
+## 12. Unbranded Multi-Part Blender Cars & Full Google Play Store Compliance Pass
+
+**Date:** 2026-12-22
+
+### Multi-Part Wheel-Separated Cars (`drcollect/collect-cars`, CC BY 4.0)
+Replaced the 4 softest single-mesh cars with hand-modeled, multi-material, wheel-separated Blender cars featuring zero embedded textures and real spinning/steering 3D wheels synced to `WheelCollider.GetWorldPose()`:
+- **Apex LMH-01 (`endurance.glb`, `247,752` tris):** `sepWheels=True(4/4) paintSlots=1 wheelR=0.37 size=1.95×1.30×4.86` (Landing Flagship)
+- **Hyperion EV-X (`hypercar.glb`, `196,500` tris):** `sepWheels=True(4/4) paintSlots=1 wheelR=0.39 size=2.09×1.28×4.82`
+- **Apex Raid X (`rally.glb`, `127,812` tris):** `sepWheels=True(4/4) paintSlots=1 wheelR=0.52 size=2.11×1.81×4.68`
+- **Vektor 88 GT (`wedge.glb`, `71,240` tris):** `sepWheels=True(4/4) paintSlots=1 wheelR=0.34 size=2.02×1.18×4.33` (Starter Car)
+
+### Zero-Trademark Rebrand & Google Play Account-Safety Safeguards
+- **0 Third-Party Trademarks:** Rebranded all 16 vehicles across enums, catalogs, UI, and tests; verified via `Select-String` (`ZERO_TRADEMARKS_IN_SCRIPTS=OK`) and new EditMode unit test `ZeroThirdPartyTrademarks_InCarCatalog()`.
+- **Target API Level 36 (Android 16)** configured in `NitroSceneBuilder.cs`.
+- **HTTPS Network Security Config:** Moved into Unity 6-compliant `Assets/Plugins/Android/NitroSecurityConfig.androidlib/res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"` globally; loopback allowed solely for local dev).
+- **Play-Store-Safe Ads:** Production Release builds (`#if !UNITY_EDITOR && !DEVELOPMENT_BUILD`) display a dismissible `AD UNAVAILABLE` banner when offline/no-fill instead of trapping users in a fake timer. Test overlays are explicitly labeled `DEV TEST AD`.
+- **In-App Privacy, Credits & Data Deletion:** Added **Privacy & Credits** modal in Settings (`⚙`) with CC BY 4.0 / CC0 1.0 attribution and `DELETE SAVE DATA` confirmation calling `ProfileRepository.DeleteAllLocalData()`.
+- **Full Checklist:** Documented in [`PLAY_STORE_COMPLIANCE.md`](PLAY_STORE_COMPLIANCE.md).
+
+### Final Verification Matrix
+- **Scene Build (`NitroSceneBuilder.BuildMainSceneAndBaseline`):** `EXIT_CODE=0`, `22` `.gltf` assets + `4` multi-part `.glb` Blender cars loaded (`16 cars, 10 env, 4 PBR sets`).
+- **EditMode Unit Tests (`unity/Logs/editmode-results.xml`):** **`8 / 8 PASS`**, `0 failed`.
+- **Live PlayMode Console:** `consoleErrors=0`, `consoleWarnings=0`, `[UnityAdsService] Unity Ads initialized (testMode=true, non-personalized=true).`
+- **Live PhysX `WheelCollider` Telemetry (`TOKYO_NEON`):** `t=2.56s | velMag=39.35m/s (141.7km/h) | gear=G4 | grounded=4/4 [True,True,True,True] | progress=84.7m | up.y=0.99` (HUD showing `189 KM/H`, `G5` in `03_race_real.png`).
+- **Android API 36 IL2CPP ARM64 APK (`unity/Logs/build-Android-playstore.log`):** `BUILD_EXIT=0`, **`98,611,642` bytes (`94.04 MB`)**.
+- **16 KB ELF Page-Size Alignment (all 6 `.so` libraries):** `16KB_OK=True` (`aligns=[16384, ...]`) on `lib_burst_generated.so`, `libc++_shared.so`, `libgame.so`, `libil2cpp.so`, `libunity.so`, `libunitycoherencenative.so`.
+
+---
+
+## 13. Disk Footprint Optimization & Short Naming Pass (2026-12-22)
+
+- **Workspace Size Reduction:** **`7.70 GB` (`8,271,560,274` bytes) → `0.91 GB` (`976,336,581` bytes)** (**`6.79 GB` saved / `88.2%` reduction**).
+  - Pruned `6.68 GB` (`7,167,514,047` bytes) of regenerable build caches (`unity/Library/Bee` `5,805.05 MB`, `DataStore` `329.44 MB`, `Search` `207.21 MB`, `BurstCache` `140.64 MB`, `PlayerDataCache` `52.87 MB`, `BuildHistory` `34.30 MB`, `ShaderCache` `17.60 MB`, `unity/.utmp` `2.15 MB`, `app/build` `234.34 MB`, `.gradle` `6.23 MB`, old `.log` files).
+  - Retained `unity/Library/PackageCache` (`586.51 MB`), `ArtifactDB` (`128.00 MB`), `SourceAssetDB` (`32.00 MB`), and `ScriptAssemblies` (`26.09 MB`) for fast Unity Hub reopening.
+  - **Source + APK (excluding `unity/Library/`):** `151.37 MB` (`64.26 MB` source only without APK).
+- **`unity/Assets/` Optimization (`127.72 MB` → `62.77 MB`):**
+  - Removed unused `Assets/Captures/` (`11.36 MB`), `Assets/TutorialInfo/`, `Assets/Readme.asset`, `venice_sunset_2k.exr` (`4.54 MB`), and unused `steel-highway-guardrail.*` (`1.80 MB`).
+  - Downscaled 71 external source `.jpg` textures to match Android import caps (`1024px` diffuse/car-normal/PBR, `512px` ORM/env-normal, JPEG quality 84): **`53.46 MB` → `6.25 MB`** (**`47.21 MB` saved**).
+  - Tightened Android ASTC settings (`ASTC_8x8` for env textures & car `_o.jpg`, `ASTC_HDR_8x8` for `Sky/*.exr`, keeping `ASTC_6x6` for car `_d`/`_n` and road/floor/terrain PBR).
+- **Shortened File & Folder Names:**
+  - Cars (`Assets/Models/Cars/`): `lmh.glb`, `evx.glb`, `raid.glb`, `v88.glb`, plus 12 short `.gltf` bundles (`kuro`, `titan`, `shadow`, `scorch`, `veloce`, `silver`, `s7`, `venom`, `solaris`, `phantom`, `stratos`, `valkor`) with `_d.jpg` / `_n.jpg` / `_o.jpg` and rewritten JSON URIs.
+  - Environment (`Assets/Models/Environment/` → `Assets/Models/Env/`): 9 short `.gltf` bundles (`deco`, `dealer`, `palm`, `spire`, `lamp`, `glass`, `cliff`, `office`, `bridge`).
+  - Textures: `Assets/Textures/HDRI/` → `Assets/Textures/Sky/` (`shop.exr`, `sky.exr`); `Assets/Textures/PBR/` → `asphalt/`, `floor/`, `grass/`, `rock/` (`d.jpg`, `n.jpg`).
+  - Settings: `PostFX.asset`, `ShowSky.mat`.
+  - Android security config: `NitroSecurityConfig.androidlib/res/xml/network_security_config.xml` → `NetSec.androidlib/res/xml/net_sec.xml` (`AndroidManifest.xml` updated to `@xml/net_sec`).
+- **Post-Optimization Verification:**
+  - `NitroSceneBuilder.BuildMainSceneAndBaseline`: `SCENE_EXIT=0`, `21 .gltf` force-reimported, `16 cars, 9 env, 4 PBR sets`.
+  - Unity EditMode tests: **`8 / 8 PASS`**, `0` failed.
+  - Node.js server tests (`server/test/server.test.mjs`): **`7 / 7 PASS`**, `0` failed.
+  - Android API 36 IL2CPP ARM64 APK (`unity/Builds/Android/NitroApex3D_Unity.apk`): `BUILD_EXIT=0`, **`87.10 MB` (`91,332,666` bytes)** (down from `94.04 MB`), **`6/6` `.so` libraries `16KB_OK=True`**, `res/0l.xml` (`net_sec`) verified packaged (`ARSC_HAS_net_sec=True`).

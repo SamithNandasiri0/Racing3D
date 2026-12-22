@@ -15,6 +15,7 @@
 
     <application
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/net_sec"
         android:supportsRtl="true"
         tools:replace="android:allowBackup">
         <activity

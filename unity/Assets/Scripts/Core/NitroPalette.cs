@@ -3,7 +3,7 @@ using UnityEngine;
 namespace NitroApex.Core
 {
     /// <summary>
-    /// Single source of truth for Nitro Apex 3D's palette (Art Bible: Asphalt Neon Apex).
+    /// Single source of truth for Nitro Apex 3D's palette (Art Bible: Neon Apex Motorsport).
     /// Style: Sleek HDR metallic arcade racer — dark sapphire twilight roads lit by electric cyan,
     /// solar amber nitro, and shockwave violet accents with warm key light and cool shadow bounce.
     /// </summary>

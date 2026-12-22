@@ -15,11 +15,20 @@ namespace NitroApex.CameraSystem
         private float _showroomTargetPitch = 13f;
         private Vector3 _velocity;
         private float _currentFov = 62f;
+        private float _currentRoll;
 
         public void SetShowroomDrag(float dx, float dy)
         {
             _showroomTargetYaw += dx * 0.35f;
             _showroomTargetPitch = Mathf.Clamp(_showroomTargetPitch - dy * 0.18f, 6f, 34f);
+        }
+
+        public void SnapShowroomAngle(float yawDeg, float pitchDeg)
+        {
+            _showroomYaw = yawDeg;
+            _showroomTargetYaw = yawDeg;
+            _showroomPitch = pitchDeg;
+            _showroomTargetPitch = pitchDeg;
         }
 
         public void CycleMode()
@@ -119,6 +128,10 @@ namespace NitroApex.CameraSystem
 
             Vector3 lookTarget = t.position + flatFwd * (mode == CameraMode.BUMPER ? 28f : 12f) + Vector3.up * 0.9f;
             targetCamera.transform.LookAt(lookTarget, Vector3.up);
+
+            float targetRoll = -player.steerSmooth * (player.isDrifting ? 3.8f : 1.8f);
+            _currentRoll = Mathf.Lerp(_currentRoll, targetRoll, dt * 6f);
+            targetCamera.transform.Rotate(0f, 0f, _currentRoll, Space.Self);
 
             _currentFov = Mathf.Lerp(_currentFov, targetFov, dt * 6f);
             targetCamera.fieldOfView = _currentFov;

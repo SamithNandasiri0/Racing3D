@@ -5,7 +5,9 @@
         "Unity.InputSystem",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "UnityEngine.Advertisements",
+        "glTFast"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

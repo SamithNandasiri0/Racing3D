@@ -64,5 +64,22 @@ namespace NitroApex.Data
                 // Ignore transient I/O errors without leaking sensitive details
             }
         }
+
+        public PlayerProfile DeleteAllLocalData()
+        {
+            try
+            {
+                if (File.Exists(_filePath)) File.Delete(_filePath);
+                string tmp = _filePath + ".tmp";
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+            catch
+            {
+                // Ignore transient I/O errors
+            }
+            var fresh = SecurityVault.CreateDefaultProfile();
+            SaveProfile(fresh);
+            return fresh;
+        }
     }
 }

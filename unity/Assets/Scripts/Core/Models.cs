@@ -7,25 +7,25 @@ namespace NitroApex.Core
     public enum SupercarId
     {
         // Class D (Starter & Street Performance)
-        NISSAN_370Z_NISMO,
-        TOYOTA_GR_SUPRA,
-        PORSCHE_718_GT4,
-        NISSAN_GTR_NISMO,
+        VEKTOR_88_GT,
+        KURO_RS_6,
+        TITAN_V8_GT,
+        APEX_RAID_X,
         // Class C (Sport Exotics)
-        AUDI_R8_V10,
-        AMG_GT_BLACK,
-        PORSCHE_911_GT3_RS,
-        LAMBORGHINI_HURACAN,
+        SHADOW_GT_BLACK,
+        SCORCH_DRIFT_R,
+        CRIMSON_VELOCE,
+        QUICKSILVER_GT,
         // Class B (Supercars)
-        FERRARI_296_GTB,
-        MCLAREN_765LT,
-        LAMBORGHINI_REVUELTO,
-        FERRARI_SF90,
+        NOCTURNE_S7,
+        VENOM_V12_RS,
+        SOLARIS_APEX,
+        PHANTOM_GT_PRO,
         // Class A (Apex Hypercars)
-        MCLAREN_P1_GTR,
-        ASTON_MARTIN_VALKYRIE,
-        BUGATTI_CHIRON_SS,
-        KOENIGSEGG_JESKO
+        STRATOS_V12,
+        VALKOR_TRACK_R,
+        HYPERION_EV_X,
+        APEX_LMH_01
     }
 
     public enum CarClass
@@ -221,6 +221,7 @@ namespace NitroApex.Core
         public SupercarId id;
         public string shortCode;
         public string displayName;
+        public string glbSlug;
         public CarClass carClass;
         public float topSpeedKmh;
         public float accelRating;
@@ -463,7 +464,7 @@ namespace NitroApex.Core
         public string playerId = "apex_local";
         public string badge = "APEX";
         public int credits = 500;
-        public SupercarId selectedCarId = SupercarId.NISSAN_370Z_NISMO;
+        public SupercarId selectedCarId = SupercarId.VEKTOR_88_GT;
         public TrackId selectedTrackId = TrackId.TOKYO_NEON;
         public RaceMode selectedRaceMode = RaceMode.CLASSIC;
         public List<string> unlockedCars = new List<string>();
