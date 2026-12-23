@@ -17,13 +17,16 @@
   - `Poly Haven` HDRIs & PBR textures — **CC0 1.0 Public Domain**.
 - **Store Listing Rule:** Never put real car brands or competitor game names (e.g., "Asphalt", "Need for Speed", "Forza") in your Play Store title, short description, full description, or keywords.
 
-## 2. Better Ads Experiences & Rewarded Ads Policy
-- **Post-Mission Interstitials:** Shown only at natural level-complete breaks; never on app launch or before gameplay. Skippable strictly within **10s** (`<= 15s` Google Play Better Ads limit).
-- **Rewarded Ads (30s / 60s):** Strictly **user-initiated opt-in** in exchange for unlocks/upgrades. Under `#if !UNITY_EDITOR && !DEVELOPMENT_BUILD`, if Unity Ads has no fill or is offline, the app shows a dismissible `AD UNAVAILABLE` notice instead of trapping users in a fake timer.
+## 2. Better Ads Experiences, Dual Mediation & Rewarded Ads Policy
+- **Dual Ad Engines:** **Google AdMob (`com.google.android.gms:play-services-ads:23.6.0`)** + **Unity Ads (`com.unity.ads@4.22.0`)**, mediated by `DualAdMediationEngine` with live ILRD eCPM auction, anti-fatigue rotation, instant failover, and 60s pod chaining.
+- **Post-Race Interstitials (`10s` must watch, then skip):** Shown only at natural race-finish breaks; never on app launch or before gameplay. Skippable strictly at **10s** (`<= 15s` Google Play Better Ads limit).
+- **Car Performance Upgrades (`30s` must watch, then skip & claim):** Strictly user-initiated opt-in; **1 single ad per +1 stat upgrade** across all classes (`D/C/B/A`) and levels (`0–4`).
+- **Buy New Car (`60s` must watch, then skip & claim):** Strictly user-initiated opt-in; **1–2 ads** for standard locked cars and **5 ads** for the best-performing & most expensive flagship (`Apex LMH-01`). Under `#if !UNITY_EDITOR && !DEVELOPMENT_BUILD`, if both ad networks have no fill or are offline, the app shows a dismissible `AD UNAVAILABLE` notice instead of trapping users in a fake timer.
 - **Target Audience Setting in Play Console (Critical!):**
   - If you select **13+** (Teen/Adult), the standard 15s interstitial rule applies.
   - If you select **under 13 / Children / Mixed**, Google Play's **Families Policy** requires **5-second dismissible ads** and Families-certified ad SDKs only. Set your Play Console Target Audience accurately to **13+**, and add a neutral age gate before ads if you ever expand to younger ages.
 - **Before Production Launch:**
+  - Replace Google AdMob test App ID (`ca-app-pub-3940256099942544~3347511713`) in `Assets/Plugins/Android/AndroidManifest.xml` (`com.google.android.gms.ads.APPLICATION_ID`) and `GoogleAdMobService.cs` (`AndroidAppId`, `Interstitial10sUnitId`, `Rewarded30sUpgradeUnitId`, `Rewarded60sBuyCarUnitId`) with your live **AdMob Dashboard** IDs, and publish `app-ads.txt` on your developer domain.
   - Replace development `AndroidGameId = "5724981"` in `UnityAdsService.cs` with your live **Unity Dashboard** Game ID.
   - Switch `Advertisement.Initialize(gameId, false, this)` (`testMode = false`) ONLY for the final Play Store release build.
 
@@ -34,9 +37,9 @@
   - `android:allowBackup="false"`.
 - **Network Security (`res/xml/network_security_config.xml`):**
   - `<base-config cleartextTrafficPermitted="false">` enforces HTTPS/WSS globally; loopback allowed solely for local development (`127.0.0.1`, `10.0.2.2`, `localhost`).
-- **Non-Personalized Ads Metadata:** `gdpr.consent=false`, `privacy.consent=false`, `privacy.mode=mixed`, `user.nonbehavioral=true` set **before** `Advertisement.Initialize`.
+- **Non-Personalized Ads Metadata:** Google AdMob sends `npa=1` via `AdMobAdapter` extras bundle (`MAX_AD_CONTENT_RATING_T`), and Unity Ads sets `gdpr.consent=false`, `privacy.consent=false`, `privacy.mode=mixed`, `user.nonbehavioral=true` **before** `Advertisement.Initialize`.
 - **In-App Data Deletion:** Accessible via **Settings (`⚙`) → `PRIVACY` → `DELETE SAVE DATA`**.
-- **Required Play Console Action:** Host a public HTTPS Privacy Policy webpage describing (a) local AES-256 encrypted save data, (b) Unity Ads non-personalized test/ad delivery, (c) zero collection of personal identity/location/contacts/device IDs, and paste its URL into Play Console → App Content → Privacy Policy.
+- **Required Play Console Action:** Host a public HTTPS Privacy Policy webpage describing (a) local AES-256 encrypted save data, (b) Google AdMob + Unity Ads non-personalized ad delivery, (c) zero collection of personal identity/location/contacts/device IDs, and paste its URL into Play Console → App Content → Privacy Policy.
 
 ## 4. Technical Build Requirements (2026 Google Play Mandates)
 - **Target API Level:** `36` (Android 16) — set in `NitroSceneBuilder.cs`.

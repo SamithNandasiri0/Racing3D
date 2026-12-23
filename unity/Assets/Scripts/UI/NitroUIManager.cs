@@ -247,8 +247,8 @@ namespace NitroApex.UI
                 _homeUnlockPtsBtn.GetComponent<Image>().color = canAfford
                     ? new Color(NitroPalette.Emerald.r, NitroPalette.Emerald.g, NitroPalette.Emerald.b, 0.34f)
                     : new Color(0.18f, 0.20f, 0.25f, 0.72f);
-                _homeUnlockAdText.text = "AD " + car.unlockAdDurationSec + "s";
-                _homeUnlockAdSub.text = watched + " / " + car.unlockAdCount + " WATCHED";
+                _homeUnlockAdText.text = "BUY • AD " + car.unlockAdDurationSec + "s";
+                _homeUnlockAdSub.text = watched + " / " + car.unlockAdCount + (car.unlockAdCount == 1 ? " AD WATCHED" : " ADS WATCHED");
             }
 
             // Garage Header & Unlock/Equip row
@@ -263,7 +263,7 @@ namespace NitroApex.UI
                 bool canAfford = p.credits >= car.unlockPrice;
                 _garageCarActionLabel.text = car.unlockPrice.ToString("N0") + " PTS";
                 _garageCarActionBtn.interactable = canAfford;
-                _garageCarAdLabel.text = car.unlockAdDurationSec + "s (" + watched + "/" + car.unlockAdCount + ")";
+                _garageCarAdLabel.text = "BUY " + car.unlockAdDurationSec + "s (" + watched + "/" + car.unlockAdCount + ")";
             }
             else
             {
@@ -338,33 +338,34 @@ namespace NitroApex.UI
             _adCodeText.text = snap.creative != null ? snap.creative.code : "NITRO-AD";
             _adCodeText.color = snap.creative != null ? snap.creative.accent : NitroPalette.NeonCyan;
 
-            // Helpful context line showing exact unlock/upgrade purpose & progress
+            string engineLabel = DualAdMediationEngine.DisplayLabel(snap.provider);
             if (snap.target != null && snap.target.isCarUpgrade)
             {
                 string[] names = { "TOP SPEED", "ACCELERATION", "HANDLING", "NITRO BOOST" };
                 string nm = names[Mathf.Clamp(snap.target.upgradeStatIndex, 0, 3)];
-                _adContextText.text = "UPGRADE: " + SupercarCatalog.Get(snap.target.carId).shortCode + " " + nm;
-                _adBadgeText.text = "DEV TEST AD • " + snap.target.requiredSeconds + "s NO SKIP";
+                _adContextText.text = "UPGRADE: " + SupercarCatalog.Get(snap.target.carId).shortCode + " " + nm + "  (1 AD = +1 LV)";
+                _adBadgeText.text = engineLabel + " • 30s WATCH THEN SKIP";
             }
             else if (snap.target != null && snap.target.isSupercarUnlock)
             {
                 var spec = SupercarCatalog.Get(snap.target.carId);
                 int w = bootstrap.Profile.GetCarAdsWatched(snap.target.carId) + 1;
-                _adContextText.text = "UNLOCK " + spec.displayName.ToUpperInvariant() + "  (" + w + " / " + spec.unlockAdCount + ")";
-                _adBadgeText.text = "DEV TEST AD • " + snap.target.requiredSeconds + "s NO SKIP";
+                _adContextText.text = "BUY " + spec.displayName.ToUpperInvariant() + "  (" + w + " / " + spec.unlockAdCount + ")";
+                _adBadgeText.text = engineLabel + " • 60s WATCH THEN SKIP";
             }
-            else if (snap.isSkippable)
+            else if (snap.target != null && snap.target.isPostMissionContinue)
             {
-                _adContextText.text = "POST-MISSION SPONSOR";
-                _adBadgeText.text = "DEV TEST AD • SKIP AFTER 10s";
+                _adContextText.text = "POST-RACE SPONSOR";
+                _adBadgeText.text = engineLabel + " • 10s WATCH THEN SKIP";
             }
             else
             {
                 _adContextText.text = "CUSTOMIZATION UNLOCK";
-                _adBadgeText.text = "DEV TEST AD • " + snap.target.requiredSeconds + "s NO SKIP";
+                _adBadgeText.text = engineLabel + " • " + snap.target.requiredSeconds + "s WATCH THEN SKIP";
             }
 
-            float prog = snap.totalDurationMs > 0 ? Mathf.Clamp01(snap.watchedMs / (float)snap.totalDurationMs) : 0f;
+            long mustWatch = snap.skipUnlockMs > 0 ? snap.skipUnlockMs : snap.totalDurationMs;
+            float prog = mustWatch > 0 ? Mathf.Clamp01(snap.watchedMs / (float)mustWatch) : 0f;
             _adProgressFill.fillAmount = prog;
             _adProgressFill.color = snap.placement == AdPlacementType.REWARDED_PURCHASE_60S ? NitroPalette.ShockwaveViolet
                 : snap.placement == AdPlacementType.REWARDED_PURCHASE_30S ? NitroPalette.NitroAmber
@@ -372,34 +373,29 @@ namespace NitroApex.UI
 
             if (snap.canClaimReward)
             {
-                _adTimerText.text = "DONE";
-                _adActionLabel.text = "CLAIM";
+                _adTimerText.text = "READY";
+                _adActionLabel.text = snap.remainingTotalSec > 0 ? "SKIP & CLAIM ▸" : "CLAIM";
                 _adActionBtn.interactable = true;
                 _adActionBtn.GetComponent<Image>().color = NitroPalette.Emerald;
             }
-            else if (snap.isSkippable && snap.canSkip)
+            else if (snap.canSkip)
             {
-                _adTimerText.text = snap.remainingTotalSec + "s";
-                _adActionLabel.text = "SKIP";
+                _adTimerText.text = "READY";
+                _adActionLabel.text = "SKIP ▸";
                 _adActionBtn.interactable = true;
                 _adActionBtn.GetComponent<Image>().color = NitroPalette.Emerald;
-            }
-            else if (snap.isSkippable)
-            {
-                _adTimerText.text = snap.remainingTotalSec + "s";
-                _adActionLabel.text = "SKIP " + snap.remainingToSkipSec + "s";
-                _adActionBtn.interactable = false;
-                _adActionBtn.GetComponent<Image>().color = NitroPalette.Curb;
             }
             else
             {
-                _adTimerText.text = snap.remainingTotalSec + "s";
-                _adActionLabel.text = snap.remainingTotalSec + "s LOCK";
+                int secLeft = Mathf.Max(1, snap.remainingToSkipSec);
+                _adTimerText.text = secLeft + "s";
+                _adActionLabel.text = "SKIP IN " + secLeft + "s";
                 _adActionBtn.interactable = false;
                 _adActionBtn.GetComponent<Image>().color = NitroPalette.Curb;
             }
 
-            _adAbandonBtn.gameObject.SetActive(!snap.isSkippable && !snap.canClaimReward);
+            bool isRewarded = snap.target != null && !snap.target.isPostMissionContinue;
+            _adAbandonBtn.gameObject.SetActive(isRewarded && !snap.canSkip && !snap.canClaimReward);
             _adForfeitModal.SetActive(snap.showForfeitConfirm);
         }
 
@@ -430,7 +426,7 @@ namespace NitroApex.UI
             var shield = CreateRow(_landingPanel.transform, "LandingShield", new Vector2(0, 0), new Vector2(0, 0), new Vector2(56, 22), new Vector2(560, 32), 8);
             shield.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
             AddIcon(shield.transform, NitroIconId.Shield, NitroPalette.Emerald, Vector2.zero, new Vector2(20, 20), AnchorPresets.MiddleLeft);
-            CreateText(shield.transform, "UNITY ADS DEV TEST MODE  •  ZERO TRACKING  •  " + SecurityPatchManager.DefaultPatchLevel, 15, new Color(0.68f, 0.78f, 0.86f), Vector2.zero, new Vector2(520, 28), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
+            CreateText(shield.transform, "GOOGLE ADMOB + UNITY ADS  •  ZERO TRACKING  •  " + SecurityPatchManager.DefaultPatchLevel, 15, new Color(0.68f, 0.78f, 0.86f), Vector2.zero, new Vector2(560, 28), TextAnchor.MiddleLeft, AnchorPresets.MiddleLeft);
 
             // Primary high-contrast CTA button bottom-right
             var enterBtn = CreateIconButton(_landingPanel.transform, NitroIconId.Play, Color.white, "ENTER SHOWROOM", () => bootstrap.EnterHomeFromLanding(),
@@ -678,8 +674,8 @@ namespace NitroApex.UI
                     else
                     {
                         int reqSec = EconomyMath.UpgradeAdDurationSec(spec.carClass, lv);
-                        Color btnCol = reqSec >= 60 ? NitroPalette.ShockwaveViolet : NitroPalette.NitroAmber;
-                        var b = CreateIconButton(card.transform, NitroIconId.AdPlay, btnCol, "UPGRADE  •  AD " + reqSec + "s", () => bootstrap.UpgradeCurrentCar(statIdx), new Vector2(380, 44), AnchorPresets.BottomLeft, new Vector2(20, 14));
+                        Color btnCol = NitroPalette.NitroAmber;
+                        var b = CreateIconButton(card.transform, NitroIconId.AdPlay, btnCol, "UPGRADE  •  1 AD (" + reqSec + "s)", () => bootstrap.UpgradeCurrentCar(statIdx), new Vector2(380, 44), AnchorPresets.BottomLeft, new Vector2(20, 14));
                         b.GetComponent<Image>().color = new Color(btnCol.r, btnCol.g, btnCol.b, 0.30f);
                         var bt = b.GetComponentInChildren<Text>();
                         if (bt != null) bt.fontSize = 16;
@@ -905,7 +901,7 @@ namespace NitroApex.UI
             string body =
                 "• ZERO PERSONAL DATA: No name, email, location, contacts, or device IDs are collected.\n" +
                 "• ADVERTISING ID REMOVED: AD_ID permission is stripped in AndroidManifest.xml.\n" +
-                "• NON-PERSONALIZED ADS: Unity Ads configured with non-behavioral privacy metadata.\n" +
+                "• NON-PERSONALIZED ADS: Google AdMob + Unity Ads dual mediation with non-behavioral metadata.\n" +
                 "• LOCAL ENCRYPTED SAVE: Progress is stored only on this device (AES-256 + HMAC).\n" +
                 "• SECURITY PATCH: " + SecurityPatchManager.DefaultPatchLevel + " (60-day maintenance cycle).\n\n" +
                 "3D ASSET CREDITS\n" +

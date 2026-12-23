@@ -34,7 +34,7 @@ namespace NitroApex.EditorTools
             // 2. Populate Resources/NitroAssetDatabase.asset with all 16 real car glTFs, 10 env glTFs, HDRIs & PBR sets
             BuildAssetDatabase();
 
-            // 3. PlayerSettings: Play Store privacy, IL2CPP, ARM64, Linear, Landscape
+            // 3. PlayerSettings: Play Store privacy, IL2CPP size optimization, R8 DEX minification, ARM64, Linear, Landscape
             PlayerSettings.companyName = "NitroApex";
             PlayerSettings.productName = "Nitro Apex 3D";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.nitroapex.racing3d.unity");
@@ -48,6 +48,10 @@ namespace NitroApex.EditorTools
             PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetIl2CppCodeGeneration(UnityEditor.Build.NamedBuildTarget.Android, UnityEditor.Build.Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.Android.minifyRelease = true;
 
             // 4. URP Assets: HDR, 4x MSAA, 4-cascade shadows
             var urpAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -203,7 +207,9 @@ namespace NitroApex.EditorTools
                     bool wantSrgb = !isOrm && !isNorm;
                     if (imp.sRGBTexture != wantSrgb) { imp.sRGBTexture = wantSrgb; dirty = true; }
                     if (imp.anisoLevel != 8) { imp.anisoLevel = 8; dirty = true; }
-                    dirty |= ApplyAndroidAstc(imp, isOrm ? 512 : 1024, isOrm ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6);
+                    int carMax = isOrm || isNorm ? 512 : 1024;
+                    var carFmt = isOrm ? TextureImporterFormat.ASTC_10x10 : TextureImporterFormat.ASTC_8x8;
+                    dirty |= ApplyAndroidAstc(imp, carMax, carFmt);
                     if (dirty) imp.SaveAndReimport();
                 }
             }
@@ -228,12 +234,12 @@ namespace NitroApex.EditorTools
                         if (imp.sRGBTexture != wantSrgb) { imp.sRGBTexture = wantSrgb; dirty = true; }
                     }
                     if (imp.anisoLevel != 4) { imp.anisoLevel = 4; dirty = true; }
-                    dirty |= ApplyAndroidAstc(imp, (isOrm || isNorm) ? 512 : 1024, TextureImporterFormat.ASTC_8x8);
+                    dirty |= ApplyAndroidAstc(imp, (isOrm || isNorm) ? 256 : 512, (isOrm || isNorm) ? TextureImporterFormat.ASTC_10x10 : TextureImporterFormat.ASTC_8x8);
                     if (dirty) imp.SaveAndReimport();
                 }
             }
 
-            // HDRIs: TextureShape = 2D equirectangular (Skybox/Panoramic expects 2D), max 1024, ASTC HDR 8x8
+            // HDRIs: TextureShape = 2D equirectangular (Skybox/Panoramic expects 2D), ASTC HDR 8x8
             if (Directory.Exists("Assets/Textures/Sky"))
             {
                 foreach (var file in Directory.GetFiles("Assets/Textures/Sky", "*.exr"))
@@ -245,12 +251,13 @@ namespace NitroApex.EditorTools
                     if (imp.textureType != TextureImporterType.Default) { imp.textureType = TextureImporterType.Default; dirty = true; }
                     if (imp.textureShape != TextureImporterShape.Texture2D) { imp.textureShape = TextureImporterShape.Texture2D; dirty = true; }
                     if (imp.wrapMode != TextureWrapMode.Clamp) { imp.wrapMode = TextureWrapMode.Clamp; dirty = true; }
-                    dirty |= ApplyAndroidAstc(imp, 1024, TextureImporterFormat.ASTC_HDR_8x8);
+                    int skyMax = path.EndsWith("/shop.exr") ? 512 : 1024;
+                    dirty |= ApplyAndroidAstc(imp, skyMax, TextureImporterFormat.ASTC_HDR_8x8);
                     if (dirty) imp.SaveAndReimport();
                 }
             }
 
-            // PBR textures: Normal maps flagged as NormalMap, Diffuse flagged as sRGB repeat max 1024 ASTC 6x6
+            // PBR textures: Normal maps flagged as NormalMap, Diffuse flagged as sRGB repeat ASTC 8x8
             if (Directory.Exists("Assets/Textures/PBR"))
             {
                 foreach (var file in Directory.GetFiles("Assets/Textures/PBR", "*.jpg", SearchOption.AllDirectories))
@@ -264,7 +271,7 @@ namespace NitroApex.EditorTools
                     if (imp.textureType != wantType) { imp.textureType = wantType; dirty = true; }
                     if (imp.wrapMode != TextureWrapMode.Repeat) { imp.wrapMode = TextureWrapMode.Repeat; dirty = true; }
                     if (imp.anisoLevel != 8) { imp.anisoLevel = 8; dirty = true; }
-                    dirty |= ApplyAndroidAstc(imp, 1024, TextureImporterFormat.ASTC_6x6);
+                    dirty |= ApplyAndroidAstc(imp, isNormal ? 512 : 1024, TextureImporterFormat.ASTC_8x8);
                     if (dirty) imp.SaveAndReimport();
                 }
             }
@@ -337,6 +344,30 @@ namespace NitroApex.EditorTools
             EditorUtility.SetDirty(db);
             AssetDatabase.SaveAssets();
             Debug.Log($"[NitroSceneBuilder] NitroAssetDatabase populated: {db.carPrefabs.Count} cars, {db.envPrefabs.Count} env, {db.pbrTextures.Count} PBR sets.");
+        }
+
+        [MenuItem("Nitro Apex/Build Compressed Android APK")]
+        public static void BuildCompressedAndroidApk()
+        {
+            const string outputPath = "Builds/Android/NitroApex3D_Unity.apk";
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+            var opts = new BuildPlayerOptions
+            {
+                scenes = new[] { MainScenePath },
+                locationPathName = outputPath,
+                target = BuildTarget.Android,
+                options = BuildOptions.CompressWithLz4HC
+            };
+            var report = BuildPipeline.BuildPlayer(opts);
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            {
+                Debug.LogError($"[NitroSceneBuilder] Compressed APK build FAILED: {report.summary.result} (errors={report.summary.totalErrors})");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+            var fi = new FileInfo(outputPath);
+            Debug.Log($"[NitroSceneBuilder] Compressed APK build SUCCEEDED: {fi.Length} bytes ({fi.Length / (1024.0 * 1024.0):F2} MB)");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
     }
 }

@@ -1,0 +1,29 @@
+# Nitro Apex 3D — R8 / ProGuard keep rules for Dual Ad Engine (Google AdMob + Unity Ads) & Unity Runtime
+
+-keep class com.nitroapex.racing3d.ads.** { *; }
+-keep interface com.nitroapex.racing3d.ads.** { *; }
+
+# Unity Player & JNI
+-keep class com.unity3d.player.** { *; }
+-keep class org.fmod.** { *; }
+
+# Unity Ads SDK
+-keep class com.unity3d.ads.** { *; }
+-keep class com.unity3d.services.** { *; }
+-keep class com.google.protobuf.** { *; }
+
+# Google Mobile Ads (AdMob) SDK
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.ads.mediation.** { *; }
+-keep class com.google.android.gms.common.** { *; }
+-keep class com.google.android.gms.internal.ads.** { *; }
+-keep public class * extends com.google.android.gms.ads.AdListener
+-keep public class * extends com.google.android.gms.ads.mediation.MediationAdapter
+
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+-dontwarn javax.annotation.**
+-dontwarn com.amazon.**
+-dontwarn com.facebook.**
+-dontwarn com.ironsource.**
+-dontwarn com.applovin.**

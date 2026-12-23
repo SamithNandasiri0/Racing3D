@@ -645,14 +645,12 @@ namespace NitroApex.Core
         }
 
         /// <summary>
-        /// Mandatory non-skippable ad duration (30s or 60s) for upgrading a car stat.
-        /// Higher-class and higher-level (Pro/Max) upgrades require 60s ads.
+        /// Mandatory watch-then-skip ad duration for upgrading a car performance stat.
+        /// Strictly 30 seconds per single ad for a single +1 upgrade across all classes and levels.
         /// </summary>
         public static int UpgradeAdDurationSec(CarClass carClass, int currentLevel)
         {
-            if (carClass == CarClass.D || carClass == CarClass.C)
-                return currentLevel >= 3 ? 60 : 30;
-            return currentLevel >= 2 ? 60 : 30;
+            return 30;
         }
 
         public static float RaceRewardMultiplier(CarClass carClass)

@@ -55,10 +55,13 @@ namespace NitroApex
 
         private ProfileRepository _repository;
         private AdSessionStateMachine _adMachine;
-        private IAdNetworkAdapter _adAdapter;
+        private ContextualPrivacyAdAdapter _adAdapter;
+        private GoogleAdMobService _googleAds;
         private UnityAdsService _unityAds;
+        private DualAdMediationEngine _dualAdEngine;
         private SecurityPatchManager _patchManager;
         private AdSessionSnapshot _activeAd;
+        private bool _adSkipChimePlayed;
         private CarCustomization _garagePreview;
         private GameObject _showroomRoot;
         private ReflectionProbe _showroomProbe;
@@ -76,8 +79,10 @@ namespace NitroApex
 
             _adMachine = new AdSessionStateMachine();
             _adAdapter = new ContextualPrivacyAdAdapter();
+            _googleAds = gameObject.AddComponent<GoogleAdMobService>();
             _unityAds = gameObject.AddComponent<UnityAdsService>();
-            _unityAds.InitializeTestMode();
+            _dualAdEngine = gameObject.AddComponent<DualAdMediationEngine>();
+            _dualAdEngine.InitializeEngines(_googleAds, _unityAds);
             _patchManager = new SecurityPatchManager(SecurityPatchManager.DefaultPatchLevel);
             SecurityStatus = _patchManager.InitialStatus();
 
@@ -87,6 +92,13 @@ namespace NitroApex
 
             if (raceManager == null) raceManager = gameObject.AddComponent<RaceManager>();
             if (audioSynth == null) audioSynth = gameObject.AddComponent<ProceduralAudioSynth>();
+            raceManager.onCountdownBeep = isGo => audioSynth?.PlayCountdownBeep(isGo);
+            raceManager.onTakedown = () => audioSynth?.PlayTakedown();
+            raceManager.onPlayerCollision = imp => audioSynth?.PlayCollision(imp);
+            raceManager.onPlayerBoostPad = () => audioSynth?.PlayBoostPad();
+            raceManager.onPlayerRampLaunch = () => audioSynth?.PlayRampLaunch();
+            raceManager.onPlayerLanding = () => audioSynth?.PlayLandingThud();
+            raceManager.onPlayerBottle = gold => audioSynth?.PlayBottlePickup(gold);
             if (Multiplayer == null) Multiplayer = gameObject.AddComponent<MultiplayerClient>();
             Multiplayer.Configure(Profile.serverUrl, Profile.playerId, Profile.badge, Profile.selectedCarId, info =>
             {
@@ -112,7 +124,14 @@ namespace NitroApex
             // Ad session drives its own tamper-resistant monotonic tick and freezes game physics/audio
             if (_activeAd != null)
             {
+                bool wasSkippable = _activeAd.canSkip;
                 _activeAd = _adMachine.Tick();
+                if (_activeAd != null && _activeAd.canSkip && !wasSkippable && !_adSkipChimePlayed)
+                {
+                    _adSkipChimePlayed = true;
+                    audioSynth.muted = !Profile.soundEnabled;
+                    audioSynth.PlayAdSkipUnlocked();
+                }
                 uiManager.UpdateAdOverlay(_activeAd);
                 audioSynth.muted = true;
                 return;
@@ -120,6 +139,9 @@ namespace NitroApex
 
             if (CurrentScreen == AppScreen.LANDING)
             {
+                audioSynth.showroomIdle = true;
+                audioSynth.speedRatio = 0.04f;
+                audioSynth.rpmNormalized = 0.16f;
                 if (_showroomRig != null)
                     cameraRig.UpdateLanding(_showroomRig.transform, dt);
                 return;
@@ -129,9 +151,13 @@ namespace NitroApex
             {
                 if (_showroomRig != null)
                     cameraRig.UpdateShowroom(_showroomRig.transform, CurrentScreen == AppScreen.GARAGE, dt);
-                audioSynth.speedRatio = 0.08f;
-                audioSynth.rpmNormalized = 0.22f;
+                audioSynth.showroomIdle = true;
+                audioSynth.engineType = SupercarCatalog.Get(BrowsingCarId).engineType;
+                audioSynth.speedRatio = 0.05f;
+                audioSynth.rpmNormalized = 0.18f;
+                audioSynth.throttle = 0.05f;
                 audioSynth.isDrifting = false;
+                audioSynth.isAirborne = false;
                 audioSynth.nitroStage = NitroStage.NONE;
                 return;
             }
@@ -146,10 +172,14 @@ namespace NitroApex
                 if (raceManager.playerCar != null)
                 {
                     var pc = raceManager.playerCar;
+                    audioSynth.showroomIdle = false;
                     audioSynth.engineType = pc.spec.engineType;
                     audioSynth.speedRatio = Mathf.Clamp01(pc.speedKmh / 420f);
                     audioSynth.rpmNormalized = pc.rpmNormalized;
+                    audioSynth.throttle = pc.throttleCurrent;
+                    audioSynth.currentGear = pc.currentGear;
                     audioSynth.isDrifting = pc.isDrifting;
+                    audioSynth.isAirborne = pc.isAirborne;
                     audioSynth.nitroStage = pc.nitroStage;
                 }
             }
@@ -544,9 +574,10 @@ namespace NitroApex
             if (Profile.connectionMode == ConnectionMode.ONLINE) Multiplayer.SubmitScore(res.trackId, res.totalTimeMs);
 
             CurrentScreen = AppScreen.RESULTS;
+            audioSynth.PlayRaceFinish(res.playerRank <= 3);
             uiManager.ShowResults(res);
             uiManager.SetScreen(CurrentScreen);
-            // Mandatory post-mission ad: skippable strictly after 10s
+            // Post-race ad: 10s must watch, then can skip
             StartAd(AdPlacementType.POST_MISSION_INTERSTITIAL, AdRewardTarget.PostMission());
         }
 
@@ -600,8 +631,7 @@ namespace NitroApex
         }
 
         /// <summary>
-        /// Mandatory non-skippable ad upgrade: 30s for standard upgrades, 60s for high-value Pro/Max levels.
-        /// No free or points-bypass upgrade path exists.
+        /// Car performance upgrade ad: 30s must watch, then can skip &amp; claim (1 ad per +1 upgrade).
         /// </summary>
         public void UpgradeCurrentCar(int statIndex)
         {
@@ -611,7 +641,7 @@ namespace NitroApex
             int lv = statIndex == 0 ? u.speedLevel : statIndex == 1 ? u.accelLevel : statIndex == 2 ? u.handlingLevel : u.nitroLevel;
             if (lv >= 5) return;
             int reqSec = EconomyMath.UpgradeAdDurationSec(spec.carClass, lv);
-            StartAd(reqSec >= 60 ? AdPlacementType.REWARDED_PURCHASE_60S : AdPlacementType.REWARDED_PURCHASE_30S,
+            StartAd(AdPlacementType.REWARDED_PURCHASE_30S,
                 AdRewardTarget.UpgradeCarStat(BrowsingCarId, statIndex, reqSec));
         }
 
@@ -630,7 +660,7 @@ namespace NitroApex
                 Profile.ResetCarAdsWatched(BrowsingCarId);
                 Profile.selectedCarId = BrowsingCarId;
                 _repository.SaveProfile(Profile);
-                audioSynth.PlayChirp(1120f, 0.10f);
+                audioSynth.PlayCarPurchased();
             }
             uiManager.RefreshAllStatic();
         }
@@ -680,21 +710,26 @@ namespace NitroApex
         private void StartAd(AdPlacementType placement, AdRewardTarget target)
         {
             audioSynth.muted = true;
-            // Attempt official Unity Ads SDK first; never trap production users in a fake timer if offline / no fill
-            if (_unityAds != null && _unityAds.TryShowPlacement(placement, completed =>
+            _adSkipChimePlayed = false;
+
+            AdEngineProvider chosenProvider = AdEngineProvider.GOOGLE_ADMOB;
+            if (_dualAdEngine != null && _dualAdEngine.TryShowMediated(placement, (completed, servedBy) =>
             {
                 if (completed)
                 {
                     ApplyAdReward(target);
                 }
                 audioSynth.muted = !Profile.soundEnabled;
+                PlayOutcomeSoundFor(target, completed);
                 uiManager.RefreshAllStatic();
-            }))
+            }, out chosenProvider))
             {
                 return;
             }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _activeAd = _adMachine.StartSession(placement, target, _adAdapter.NextCreative(placement));
+            if (_dualAdEngine != null) chosenProvider = _dualAdEngine.SelectWinnerFor(placement);
+            var creative = _adAdapter.NextCreative(placement, chosenProvider);
+            _activeAd = _adMachine.StartSession(placement, target, creative);
             uiManager.UpdateAdOverlay(_activeAd);
 #else
             audioSynth.muted = !Profile.soundEnabled;
@@ -707,20 +742,34 @@ namespace NitroApex
             if (_activeAd == null) return;
             if (_activeAd.canClaimReward)
             {
+                var served = _activeAd.provider;
                 var reward = _adMachine.ClaimReward(_activeAd.sessionId);
                 if (reward != null)
                 {
+                    _dualAdEngine?.RecordImpression(served);
                     _adAdapter.OnAdCompleted(_activeAd.sessionId, _activeAd.placement);
                     ApplyAdReward(reward);
+                    CloseAd();
+                    PlayOutcomeSoundFor(reward, true);
+                    return;
                 }
                 CloseAd();
             }
-            else if (_activeAd.isSkippable && _adMachine.TrySkip())
+            else if (_activeAd.canSkip && _adMachine.TrySkip())
             {
+                _dualAdEngine?.RecordImpression(_activeAd.provider);
                 Profile.adsWatchedCount++;
                 _repository.SaveProfile(Profile);
                 CloseAd();
             }
+        }
+
+        private void PlayOutcomeSoundFor(AdRewardTarget reward, bool succeeded)
+        {
+            if (!succeeded || reward == null || audioSynth == null) return;
+            if (reward.isCarUpgrade) audioSynth.PlayUpgradeSuccess();
+            else if (reward.isSupercarUnlock && Profile.IsCarUnlocked(reward.carId)) audioSynth.PlayCarPurchased();
+            else if (!reward.isPostMissionContinue) audioSynth.PlayChirp(1046f, 0.10f);
         }
 
         private void ApplyAdReward(AdRewardTarget reward)

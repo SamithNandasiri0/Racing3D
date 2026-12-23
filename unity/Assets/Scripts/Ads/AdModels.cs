@@ -3,6 +3,14 @@ using UnityEngine;
 
 namespace NitroApex.Ads
 {
+    public enum AdEngineProvider
+    {
+        NONE,
+        GOOGLE_ADMOB,
+        UNITY_ADS,
+        LOCAL_FALLBACK
+    }
+
     public enum AdPlacementType
     {
         POST_MISSION_INTERSTITIAL,
@@ -32,7 +40,7 @@ namespace NitroApex.Ads
         public string itemId;
         public int requiredSeconds;
 
-        public static AdRewardTarget PostMission() => new AdRewardTarget { isPostMissionContinue = true, requiredSeconds = 30 };
+        public static AdRewardTarget PostMission() => new AdRewardTarget { isPostMissionContinue = true, requiredSeconds = 10 };
 
         public static AdRewardTarget UnlockCosmetic(SupercarId carId, CosmeticCategory category, string itemId, int requiredSeconds) =>
             new AdRewardTarget { carId = carId, category = category, itemId = itemId, requiredSeconds = requiredSeconds };
@@ -40,7 +48,7 @@ namespace NitroApex.Ads
         public static AdRewardTarget UnlockSupercar(SupercarId carId, int requiredSeconds = 60) =>
             new AdRewardTarget { isSupercarUnlock = true, carId = carId, requiredSeconds = requiredSeconds };
 
-        public static AdRewardTarget UpgradeCarStat(SupercarId carId, int statIndex, int requiredSeconds) =>
+        public static AdRewardTarget UpgradeCarStat(SupercarId carId, int statIndex, int requiredSeconds = 30) =>
             new AdRewardTarget { isCarUpgrade = true, carId = carId, upgradeStatIndex = statIndex, requiredSeconds = requiredSeconds };
     }
 
@@ -50,12 +58,14 @@ namespace NitroApex.Ads
         public Color accent;
         public Color secondary;
         public int emblemIndex;
+        public AdEngineProvider provider = AdEngineProvider.LOCAL_FALLBACK;
     }
 
     public class AdSessionSnapshot
     {
         public string sessionId;
         public AdPlacementType placement;
+        public AdEngineProvider provider;
         public AdRewardTarget target;
         public AdCreativeMeta creative;
         public AdSessionStatus status;

@@ -63,6 +63,14 @@ namespace NitroApex.Physics
         public float steerSmooth;
         public float brakeIntensity;
         public float shockwaveShake;
+        public float throttleCurrent;
+
+        // Player SFX callbacks wired by RaceManager -> ProceduralAudioSynth
+        public System.Action<float> onCollision;
+        public System.Action onBoostPad;
+        public System.Action onRampLaunch;
+        public System.Action onLanding;
+        public System.Action<bool> onBottlePickup;
 
         private TrackSpline _spline;
         private float _perfectWindowTimer;
@@ -333,6 +341,7 @@ namespace NitroApex.Physics
                     stunts++;
                     nitroLevel = Mathf.Clamp01(nitroLevel + 0.22f);
                     shockwaveShake = Mathf.Max(shockwaveShake, 0.28f);
+                    if (isPlayer) onLanding?.Invoke();
                 }
                 _airTime = 0f;
             }
@@ -373,6 +382,7 @@ namespace NitroApex.Physics
             UpdateGearbox(dt, fwdSpeed, maxSpeedMs);
 
             float throttle = Mathf.Clamp01(Mathf.Max(_pendingInput.throttle, nitroStage != NitroStage.NONE ? 1f : 0f));
+            throttleCurrent = throttle;
             float accelScale = spec.EffectiveAccel(upgrades) / 70f;
             float baseForce = body.mass * (9.2f * accelScale + (nitroStage != NitroStage.NONE ? 6.5f : 0f));
             float gearFactor = GearRatios[Mathf.Clamp(currentGear - 1, 0, GearRatios.Length - 1)] / GearRatios[0];
@@ -487,7 +497,10 @@ namespace NitroApex.Physics
                 Vector3 outward = frame.right * sideSign;
                 float outSpeed = Vector3.Dot(body.linearVelocity, outward);
                 if (outSpeed > 0f)
+                {
                     body.linearVelocity -= outward * (outSpeed * 1.15f);
+                    if (isPlayer && outSpeed > 4.5f) onCollision?.Invoke(Mathf.Clamp01(outSpeed / 24f));
+                }
                 body.AddForce(-outward * (body.mass * 24f), ForceMode.Force);
                 Vector3 flatFwd = Vector3.ProjectOnPlane(transform.forward, frame.up).normalized;
                 Vector3 alignAxis = Vector3.Cross(flatFwd, frame.forward);
@@ -567,6 +580,7 @@ namespace NitroApex.Physics
             if (body == null || isAirborne || speedMs < 18f) return;
             body.AddForce(Vector3.up * (body.mass * (type == RampType.BARREL_ROLL ? 6.8f : 5.6f)), ForceMode.Impulse);
             nitroLevel = Mathf.Clamp01(nitroLevel + 0.12f);
+            if (isPlayer) onRampLaunch?.Invoke();
         }
 
         public void HitBoostPad()
@@ -577,11 +591,13 @@ namespace NitroApex.Physics
                 body.AddForce(transform.forward * (body.mass * 12f), ForceMode.Impulse);
             nitroLevel = Mathf.Clamp01(nitroLevel + 0.18f);
             shockwaveShake = Mathf.Max(shockwaveShake, 0.35f);
+            if (isPlayer) onBoostPad?.Invoke();
         }
 
         public void CollectNitroBottle(bool isGold)
         {
             nitroLevel = Mathf.Clamp01(nitroLevel + (isGold ? 0.50f : 0.25f));
+            if (isPlayer) onBottlePickup?.Invoke(isGold);
         }
 
         private void UpdateVisualFx(float dt)

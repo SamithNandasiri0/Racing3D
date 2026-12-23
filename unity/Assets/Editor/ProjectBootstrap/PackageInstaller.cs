@@ -17,11 +17,47 @@ namespace NitroApex.Editor.ProjectBootstrap
             "com.unity.ads@4.22.0"
         };
 
+        private static readonly string[] PackagesToRemove =
+        {
+            "com.unity.cinemachine",
+            "com.unity.collab-proxy",
+            "com.unity.modules.xr",
+            "com.unity.modules.video",
+            "com.unity.modules.terrain",
+            "com.unity.modules.terrainphysics",
+            "com.unity.modules.cloth",
+            "com.unity.modules.physics2d",
+            "com.unity.modules.physicscore2d",
+            "com.unity.modules.tilemap",
+            "com.unity.modules.spritemask",
+            "com.unity.modules.director",
+            "com.unity.modules.timelinefoundation",
+            "com.unity.modules.ai",
+            "com.unity.modules.umbra",
+            "com.unity.modules.wind",
+            "com.unity.modules.tetgen",
+            "com.unity.modules.vectorgraphics",
+            "com.unity.modules.localizationruntime",
+            "com.unity.modules.adaptiveperformance",
+            "com.unity.modules.unityanalytics",
+            "com.unity.modules.unitywebrequestwww",
+            "com.unity.modules.unitywebrequestassetbundle",
+            "com.unity.modules.unitywebrequestaudio"
+        };
+
         public static void Install()
         {
-            Debug.Log("[PackageInstaller] Starting AddAndRemove for: " + string.Join(", ", PackagesToAdd));
+            Debug.Log("[PackageInstaller] Adding: " + string.Join(", ", PackagesToAdd));
             _startTime = EditorApplication.timeSinceStartup;
             _request = Client.AddAndRemove(PackagesToAdd, Array.Empty<string>());
+            EditorApplication.update += Poll;
+        }
+
+        public static void PruneUnused()
+        {
+            Debug.Log("[PackageInstaller] Pruning unused packages & modules: " + string.Join(", ", PackagesToRemove));
+            _startTime = EditorApplication.timeSinceStartup;
+            _request = Client.AddAndRemove(Array.Empty<string>(), PackagesToRemove);
             EditorApplication.update += Poll;
         }
 
@@ -48,14 +84,9 @@ namespace NitroApex.Editor.ProjectBootstrap
             EditorApplication.update -= Poll;
             if (_request.Status == StatusCode.Success)
             {
-                Debug.Log("[PackageInstaller] SUCCESS! Installed packages:");
-                foreach (var pkg in _request.Result)
-                {
-                    if (pkg.name == "com.unity.cloud.gltfast" || pkg.name == "com.unity.ads")
-                    {
-                        Debug.Log($"  - {pkg.name}@{pkg.version} ({pkg.resolvedPath})");
-                    }
-                }
+                int count = 0;
+                if (_request.Result != null) { foreach (var _ in _request.Result) count++; }
+                Debug.Log("[PackageInstaller] SUCCESS! Resolved package count: " + count);
                 EditorApplication.Exit(0);
             }
             else

@@ -8,7 +8,7 @@ namespace NitroApex.Core
 
         /// <summary>
         /// Strictly 1 car unlocked at the beginning. Players must collect Points (PTS)
-        /// or watch value-scaled non-skippable ads to unlock additional cars.
+        /// or watch 60s watch-then-skip ads (1–2 ads for regular cars, 5 ads for Apex LMH-01).
         /// </summary>
         public static readonly SupercarId[] StarterUnlocked =
         {
@@ -17,7 +17,7 @@ namespace NitroApex.Core
 
         public static readonly SupercarSpec[] AllCars =
         {
-            // ===================== CLASS D (Starter & Street Performance — 30s Ads) =====================
+            // ===================== CLASS D (Starter & Street Performance — 60s Watch-Then-Skip Ads, 1 Ad) =====================
             new SupercarSpec
             {
                 id = SupercarId.VEKTOR_88_GT, shortCode = "V88", displayName = "Vektor 88 GT", glbSlug = "v88",
@@ -37,7 +37,7 @@ namespace NitroApex.Core
                 id = SupercarId.KURO_RS_6, shortCode = "KURO", displayName = "Kuro RS-6", glbSlug = "kuro",
                 carClass = CarClass.D, topSpeedKmh = 290f, accelRating = 72f, handlingRating = 75f, nitroRating = 70f,
                 massKg = 1520f, downforceFactor = 0.72f, dragCoeff = 0.30f, engineType = EngineType.V6_TT,
-                unlockPrice = 3500, unlockAdCount = 2, unlockAdDurationSec = 30,
+                unlockPrice = 3500, unlockAdCount = 1, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFB91C1C), defaultUnderglowArgb = unchecked((int)0xFFEF4444),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.38f, bodyWidth = 1.88f, bodyHeight = 1.29f, wheelbase = 2.47f, trackWidth = 1.63f,
@@ -51,7 +51,7 @@ namespace NitroApex.Core
                 id = SupercarId.TITAN_V8_GT, shortCode = "TITAN", displayName = "Titan V8 GT", glbSlug = "titan",
                 carClass = CarClass.D, topSpeedKmh = 304f, accelRating = 75f, handlingRating = 80f, nitroRating = 73f,
                 massKg = 1420f, downforceFactor = 0.90f, dragCoeff = 0.30f, engineType = EngineType.FLAT_6,
-                unlockPrice = 5500, unlockAdCount = 3, unlockAdDurationSec = 30,
+                unlockPrice = 5500, unlockAdCount = 1, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF1D4ED8), defaultUnderglowArgb = unchecked((int)0xFF38BDF8),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.46f, bodyWidth = 1.88f, bodyHeight = 1.26f, wheelbase = 2.48f, trackWidth = 1.63f,
@@ -65,7 +65,7 @@ namespace NitroApex.Core
                 id = SupercarId.APEX_RAID_X, shortCode = "RAID X", displayName = "Apex Raid X", glbSlug = "raid",
                 carClass = CarClass.D, topSpeedKmh = 315f, accelRating = 78f, handlingRating = 76f, nitroRating = 74f,
                 massKg = 1720f, downforceFactor = 0.85f, dragCoeff = 0.29f, engineType = EngineType.V6_TT,
-                unlockPrice = 8000, unlockAdCount = 4, unlockAdDurationSec = 30,
+                unlockPrice = 8000, unlockAdCount = 1, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFD97706), defaultUnderglowArgb = unchecked((int)0xFFEF4444),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.68f, bodyWidth = 1.92f, bodyHeight = 1.30f, wheelbase = 2.78f, trackWidth = 1.66f,
@@ -75,13 +75,13 @@ namespace NitroApex.Core
                 }
             },
 
-            // ===================== CLASS C (Sport Exotics — 60s Ads) =====================
+            // ===================== CLASS C (Sport Exotics — 60s Watch-Then-Skip Ads, 1–2 Ads) =====================
             new SupercarSpec
             {
                 id = SupercarId.SHADOW_GT_BLACK, shortCode = "SHADOW", displayName = "Shadow GT Black", glbSlug = "shadow",
                 carClass = CarClass.C, topSpeedKmh = 331f, accelRating = 81f, handlingRating = 83f, nitroRating = 77f,
                 massKg = 1595f, downforceFactor = 0.96f, dragCoeff = 0.31f, engineType = EngineType.V10,
-                unlockPrice = 14000, unlockAdCount = 3, unlockAdDurationSec = 60,
+                unlockPrice = 14000, unlockAdCount = 1, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF334155), defaultUnderglowArgb = unchecked((int)0xFF10B981),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.43f, bodyWidth = 1.94f, bodyHeight = 1.24f, wheelbase = 2.65f, trackWidth = 1.68f,
@@ -95,7 +95,7 @@ namespace NitroApex.Core
                 id = SupercarId.SCORCH_DRIFT_R, shortCode = "SCORCH", displayName = "Scorch Drift-R", glbSlug = "scorch",
                 carClass = CarClass.C, topSpeedKmh = 336f, accelRating = 83f, handlingRating = 86f, nitroRating = 79f,
                 massKg = 1540f, downforceFactor = 1.28f, dragCoeff = 0.31f, engineType = EngineType.V8_TT,
-                unlockPrice = 18000, unlockAdCount = 4, unlockAdDurationSec = 60,
+                unlockPrice = 18000, unlockAdCount = 1, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFD97706), defaultUnderglowArgb = unchecked((int)0xFFF59E0B),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.55f, bodyWidth = 1.96f, bodyHeight = 1.26f, wheelbase = 2.63f, trackWidth = 1.70f,
@@ -109,7 +109,7 @@ namespace NitroApex.Core
                 id = SupercarId.CRIMSON_VELOCE, shortCode = "VELOCE", displayName = "Crimson Veloce", glbSlug = "veloce",
                 carClass = CarClass.C, topSpeedKmh = 342f, accelRating = 84f, handlingRating = 91f, nitroRating = 81f,
                 massKg = 1450f, downforceFactor = 1.32f, dragCoeff = 0.32f, engineType = EngineType.FLAT_6,
-                unlockPrice = 23000, unlockAdCount = 5, unlockAdDurationSec = 60,
+                unlockPrice = 23000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF059669), defaultUnderglowArgb = unchecked((int)0xFF10B981),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.57f, bodyWidth = 1.92f, bodyHeight = 1.24f, wheelbase = 2.46f, trackWidth = 1.66f,
@@ -123,7 +123,7 @@ namespace NitroApex.Core
                 id = SupercarId.QUICKSILVER_GT, shortCode = "SILVER", displayName = "Quicksilver GT", glbSlug = "silver",
                 carClass = CarClass.C, topSpeedKmh = 348f, accelRating = 86f, handlingRating = 85f, nitroRating = 83f,
                 massKg = 1422f, downforceFactor = 1.15f, dragCoeff = 0.30f, engineType = EngineType.V10,
-                unlockPrice = 29000, unlockAdCount = 6, unlockAdDurationSec = 60,
+                unlockPrice = 29000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFEAB308), defaultUnderglowArgb = unchecked((int)0xFFF59E0B),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.52f, bodyWidth = 1.98f, bodyHeight = 1.14f, wheelbase = 2.62f, trackWidth = 1.72f,
@@ -133,13 +133,13 @@ namespace NitroApex.Core
                 }
             },
 
-            // ===================== CLASS B (Supercars — 60s Ads) =====================
+            // ===================== CLASS B (Supercars — 60s Watch-Then-Skip Ads, 2 Ads) =====================
             new SupercarSpec
             {
                 id = SupercarId.NOCTURNE_S7, shortCode = "S7", displayName = "Nocturne S7", glbSlug = "s7",
                 carClass = CarClass.B, topSpeedKmh = 356f, accelRating = 89f, handlingRating = 88f, nitroRating = 85f,
                 massKg = 1470f, downforceFactor = 1.24f, dragCoeff = 0.29f, engineType = EngineType.V6_TT,
-                unlockPrice = 40000, unlockAdCount = 7, unlockAdDurationSec = 60,
+                unlockPrice = 40000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFDC2626), defaultUnderglowArgb = unchecked((int)0xFFEF4444),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.57f, bodyWidth = 1.96f, bodyHeight = 1.18f, wheelbase = 2.60f, trackWidth = 1.70f,
@@ -153,7 +153,7 @@ namespace NitroApex.Core
                 id = SupercarId.VENOM_V12_RS, shortCode = "VENOM", displayName = "Venom V12 RS", glbSlug = "venom",
                 carClass = CarClass.B, topSpeedKmh = 364f, accelRating = 91f, handlingRating = 91f, nitroRating = 87f,
                 massKg = 1339f, downforceFactor = 1.38f, dragCoeff = 0.28f, engineType = EngineType.V8_TT,
-                unlockPrice = 50000, unlockAdCount = 8, unlockAdDurationSec = 60,
+                unlockPrice = 50000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF0284C7), defaultUnderglowArgb = unchecked((int)0xFF38BDF8),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.60f, bodyWidth = 1.97f, bodyHeight = 1.16f, wheelbase = 2.67f, trackWidth = 1.72f,
@@ -167,7 +167,7 @@ namespace NitroApex.Core
                 id = SupercarId.SOLARIS_APEX, shortCode = "SOLARIS", displayName = "Solaris Apex", glbSlug = "solaris",
                 carClass = CarClass.B, topSpeedKmh = 374f, accelRating = 92f, handlingRating = 89f, nitroRating = 89f,
                 massKg = 1772f, downforceFactor = 1.30f, dragCoeff = 0.28f, engineType = EngineType.V12,
-                unlockPrice = 62000, unlockAdCount = 9, unlockAdDurationSec = 60,
+                unlockPrice = 62000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFEA580C), defaultUnderglowArgb = unchecked((int)0xFFF59E0B),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.94f, bodyWidth = 2.03f, bodyHeight = 1.16f, wheelbase = 2.78f, trackWidth = 1.76f,
@@ -181,7 +181,7 @@ namespace NitroApex.Core
                 id = SupercarId.PHANTOM_GT_PRO, shortCode = "PHANTOM", displayName = "Phantom GT Pro", glbSlug = "phantom",
                 carClass = CarClass.B, topSpeedKmh = 382f, accelRating = 94f, handlingRating = 90f, nitroRating = 90f,
                 massKg = 1490f, downforceFactor = 1.40f, dragCoeff = 0.27f, engineType = EngineType.V8_HYBRID,
-                unlockPrice = 75000, unlockAdCount = 10, unlockAdDurationSec = 60,
+                unlockPrice = 75000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF991B1B), defaultUnderglowArgb = unchecked((int)0xFFEF4444),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.71f, bodyWidth = 2.00f, bodyHeight = 1.16f, wheelbase = 2.65f, trackWidth = 1.73f,
@@ -191,13 +191,13 @@ namespace NitroApex.Core
                 }
             },
 
-            // ===================== CLASS A (Apex Hypercars — 60s Ads) =====================
+            // ===================== CLASS A (Apex Hypercars — 60s Ads, 2 Ads; 5 Ads for Apex LMH-01) =====================
             new SupercarSpec
             {
                 id = SupercarId.STRATOS_V12, shortCode = "STRATOS", displayName = "Stratos V12", glbSlug = "stratos",
                 carClass = CarClass.A, topSpeedKmh = 398f, accelRating = 94f, handlingRating = 94f, nitroRating = 92f,
                 massKg = 1340f, downforceFactor = 1.52f, dragCoeff = 0.27f, engineType = EngineType.V8_HYBRID,
-                unlockPrice = 105000, unlockAdCount = 11, unlockAdDurationSec = 60,
+                unlockPrice = 105000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF0F172A), defaultUnderglowArgb = unchecked((int)0xFFF59E0B),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.62f, bodyWidth = 1.98f, bodyHeight = 1.16f, wheelbase = 2.67f, trackWidth = 1.72f,
@@ -211,7 +211,7 @@ namespace NitroApex.Core
                 id = SupercarId.VALKOR_TRACK_R, shortCode = "VALKOR", displayName = "Valkor Track-R", glbSlug = "valkor",
                 carClass = CarClass.A, topSpeedKmh = 422f, accelRating = 97f, handlingRating = 97f, nitroRating = 95f,
                 massKg = 1150f, downforceFactor = 1.78f, dragCoeff = 0.26f, engineType = EngineType.V12,
-                unlockPrice = 135000, unlockAdCount = 12, unlockAdDurationSec = 60,
+                unlockPrice = 135000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF064E3B), defaultUnderglowArgb = unchecked((int)0xFF10B981),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.68f, bodyWidth = 1.99f, bodyHeight = 1.07f, wheelbase = 2.75f, trackWidth = 1.76f,
@@ -225,7 +225,7 @@ namespace NitroApex.Core
                 id = SupercarId.HYPERION_EV_X, shortCode = "HYPERION", displayName = "Hyperion EV-X", glbSlug = "evx",
                 carClass = CarClass.A, topSpeedKmh = 445f, accelRating = 97f, handlingRating = 88f, nitroRating = 96f,
                 massKg = 1970f, downforceFactor = 1.40f, dragCoeff = 0.24f, engineType = EngineType.W16,
-                unlockPrice = 170000, unlockAdCount = 14, unlockAdDurationSec = 60,
+                unlockPrice = 170000, unlockAdCount = 2, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFF1D4ED8), defaultUnderglowArgb = unchecked((int)0xFF38BDF8),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.82f, bodyWidth = 2.04f, bodyHeight = 1.19f, wheelbase = 2.71f, trackWidth = 1.76f,
@@ -239,7 +239,7 @@ namespace NitroApex.Core
                 id = SupercarId.APEX_LMH_01, shortCode = "LMH-01", displayName = "Apex LMH-01", glbSlug = "lmh",
                 carClass = CarClass.A, topSpeedKmh = 468f, accelRating = 99f, handlingRating = 95f, nitroRating = 98f,
                 massKg = 1390f, downforceFactor = 1.65f, dragCoeff = 0.23f, engineType = EngineType.V8_TT,
-                unlockPrice = 220000, unlockAdCount = 16, unlockAdDurationSec = 60,
+                unlockPrice = 220000, unlockAdCount = 5, unlockAdDurationSec = 60,
                 defaultPaintArgb = unchecked((int)0xFFCBD5E1), defaultUnderglowArgb = unchecked((int)0xFF38BDF8),
                 visual = new SupercarVisualParams {
                     bodyLength = 4.86f, bodyWidth = 2.03f, bodyHeight = 1.15f, wheelbase = 2.70f, trackWidth = 1.75f,
@@ -260,6 +260,17 @@ namespace NitroApex.Core
         }
 
         public static SupercarSpec Get(SupercarId id) => ById[id];
+
+        public static SupercarSpec GetBestAndMostExpensiveCar()
+        {
+            var best = AllCars[0];
+            for (int i = 1; i < AllCars.Length; i++)
+            {
+                if (AllCars[i].unlockPrice > best.unlockPrice)
+                    best = AllCars[i];
+            }
+            return best;
+        }
 
         public static List<SupercarSpec> GetByClass(CarClass cls)
         {

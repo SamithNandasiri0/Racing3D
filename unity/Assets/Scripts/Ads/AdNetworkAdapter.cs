@@ -27,9 +27,21 @@ namespace NitroApex.Ads
 
         public AdCreativeMeta NextCreative(AdPlacementType placement)
         {
-            var c = _creatives[_index % _creatives.Length];
+            return NextCreative(placement, AdEngineProvider.LOCAL_FALLBACK);
+        }
+
+        public AdCreativeMeta NextCreative(AdPlacementType placement, AdEngineProvider provider)
+        {
+            var src = _creatives[_index % _creatives.Length];
             _index++;
-            return c;
+            return new AdCreativeMeta
+            {
+                code = src.code,
+                accent = src.accent,
+                secondary = src.secondary,
+                emblemIndex = src.emblemIndex,
+                provider = provider
+            };
         }
 
         public void OnAdCompleted(string sessionId, AdPlacementType placement)

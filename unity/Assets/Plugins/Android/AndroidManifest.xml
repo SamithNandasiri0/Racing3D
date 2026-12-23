@@ -18,6 +18,18 @@
         android:networkSecurityConfig="@xml/net_sec"
         android:supportsRtl="true"
         tools:replace="android:allowBackup">
+
+        <!-- Google Mobile Ads (AdMob) App ID (official Google test ID; replace with production App ID before store launch) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+
+        <!-- Resolve AD_SERVICES_CONFIG manifest merge conflict between Google Mobile Ads and Unity Ads -->
+        <property
+            android:name="android.adservices.AD_SERVICES_CONFIG"
+            android:resource="@xml/gma_ad_services_config"
+            tools:replace="android:resource" />
+
         <activity
             android:name="com.unity3d.player.UnityPlayerGameActivity"
             android:exported="true"

@@ -24,6 +24,14 @@ namespace NitroApex.Physics
         private ProceduralTrackBuilder _trackBuilder;
         private Action<RaceResult> _onRaceFinished;
         private bool _finishRaised;
+        private int _lastCountdownSoundNum = -1;
+        public Action<bool> onCountdownBeep;
+        public Action onTakedown;
+        public Action<float> onPlayerCollision;
+        public Action onPlayerBoostPad;
+        public Action onPlayerRampLaunch;
+        public Action onPlayerLanding;
+        public Action<bool> onPlayerBottle;
         private float[] _aiLaneTargets = new float[6];
         private float[] _aiSkillFactors = new float[6];
 
@@ -38,6 +46,8 @@ namespace NitroApex.Physics
             phase = RacePhase.COUNTDOWN;
             countdownTimer = 3.0f;
             countdownNumber = 3;
+            _lastCountdownSoundNum = 3;
+            onCountdownBeep?.Invoke(false);
             raceTimeSec = 0f;
 
             if (_trackBuilder == null) _trackBuilder = gameObject.AddComponent<ProceduralTrackBuilder>();
@@ -79,7 +89,15 @@ namespace NitroApex.Physics
                 _aiLaneTargets[i] = startLane;
                 _aiSkillFactors[i] = 0.88f + i * 0.025f;
                 allCars.Add(ctrl);
-                if (isP) playerCar = ctrl;
+                if (isP)
+                {
+                    playerCar = ctrl;
+                    ctrl.onCollision = imp => onPlayerCollision?.Invoke(imp);
+                    ctrl.onBoostPad = () => onPlayerBoostPad?.Invoke();
+                    ctrl.onRampLaunch = () => onPlayerRampLaunch?.Invoke();
+                    ctrl.onLanding = () => onPlayerLanding?.Invoke();
+                    ctrl.onBottlePickup = gold => onPlayerBottle?.Invoke(gold);
+                }
             }
         }
 
@@ -91,11 +109,18 @@ namespace NitroApex.Physics
             {
                 countdownTimer -= dt;
                 countdownNumber = Mathf.Max(0, Mathf.CeilToInt(countdownTimer));
+                if (countdownNumber > 0 && countdownNumber != _lastCountdownSoundNum)
+                {
+                    _lastCountdownSoundNum = countdownNumber;
+                    onCountdownBeep?.Invoke(false);
+                }
                 for (int i = 0; i < allCars.Count; i++) allCars[i].StepSimulation(dt, default, false);
                 if (countdownTimer <= 0f)
                 {
                     phase = RacePhase.RACING;
                     countdownNumber = 0;
+                    _lastCountdownSoundNum = 0;
+                    onCountdownBeep?.Invoke(true);
                 }
                 return;
             }
@@ -172,12 +197,14 @@ namespace NitroApex.Physics
                             b.TriggerWreck();
                             a.takedowns++;
                             a.nitroLevel = Mathf.Clamp01(a.nitroLevel + 0.35f);
+                            if (a.isPlayer) onTakedown?.Invoke();
                         }
                         else if (b.nitroStage == NitroStage.SHOCKWAVE || b.speedMs > a.speedMs + 10f)
                         {
                             a.TriggerWreck();
                             b.takedowns++;
                             b.nitroLevel = Mathf.Clamp01(b.nitroLevel + 0.35f);
+                            if (b.isPlayer) onTakedown?.Invoke();
                         }
                     }
                 }
