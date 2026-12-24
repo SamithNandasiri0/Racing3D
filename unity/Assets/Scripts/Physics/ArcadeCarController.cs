@@ -65,6 +65,17 @@ namespace NitroApex.Physics
         public float shockwaveShake;
         public float throttleCurrent;
 
+        // Advanced Newtonian telemetry
+        public float slipstreamFactor;
+        public float downforceN;
+        public float brakeTemp;
+        public float lateralG;
+        public float longitudinalG;
+        public float biomeGripMultiplier = 1.0f;
+        public bool justShiftedUp;
+        public bool onKerb;
+        public bool activeStunt360;
+
         // Player SFX callbacks wired by RaceManager -> ProceduralAudioSynth
         public System.Action<float> onCollision;
         public System.Action onBoostPad;
@@ -78,10 +89,69 @@ namespace NitroApex.Physics
         private float _airTime;
         private float _upsideDownTimer;
         private float _gearShiftTimer;
+        private float _shiftCutTimer;
+        private float _rampCooldown;
+        private float _rearSideStiff = 1.65f;
+        private float _baseForwardStiff = 1.55f;
+        private float _baseFrontSideStiff = 1.72f;
+        private float _baseRearSideStiff = 1.65f;
+        private float _arbFrontStiff = 7500f;
+        private float _arbRearStiff = 6800f;
+        private Vector3 _prevVelocity;
+        private float _chassisPitch;
+        private float _chassisRoll;
+        private float _chassisHeave;
+        private float _chassisHeaveVel;
+        private float _stuntSpinProgress;
+        private float _stuntSpinDuration;
+        private bool _stuntIsBarrelRoll;
+        private bool _shiftBackfirePending;
         private bool _canMove;
         private CarInputState _pendingInput;
 
         private static readonly float[] GearRatios = { 3.42f, 2.38f, 1.76f, 1.38f, 1.12f, 0.92f, 0.76f };
+
+        /// <summary>
+        /// Authentic bell-shaped engine torque multiplier (0.70..1.10) keyed by EngineType and normalized RPM.
+        /// </summary>
+        public static float EvaluateEngineTorque(EngineType engineType, float rpm01)
+        {
+            float r = Mathf.Clamp01(rpm01);
+            switch (engineType)
+            {
+                case EngineType.V6_TT:
+                    return 0.78f + 0.30f * Mathf.Exp(-Mathf.Pow((r - 0.56f) / 0.36f, 2f));
+                case EngineType.FLAT_6:
+                    return 0.72f + 0.36f * Mathf.Exp(-Mathf.Pow((r - 0.74f) / 0.32f, 2f));
+                case EngineType.V8_HYBRID:
+                    // Instant e-motor torque fill low down + twin-turbo peak
+                    return Mathf.Lerp(1.06f, 0.88f, r * 0.65f) + 0.14f * Mathf.Exp(-Mathf.Pow((r - 0.68f) / 0.28f, 2f));
+                case EngineType.V8_TT:
+                    return 0.80f + 0.30f * Mathf.Exp(-Mathf.Pow((r - 0.58f) / 0.35f, 2f));
+                case EngineType.V10:
+                    return 0.70f + 0.39f * Mathf.Exp(-Mathf.Pow((r - 0.78f) / 0.30f, 2f));
+                case EngineType.V12:
+                    return 0.68f + 0.42f * Mathf.Exp(-Mathf.Pow((r - 0.84f) / 0.28f, 2f));
+                case EngineType.W16:
+                    return 0.88f + 0.22f * Mathf.Exp(-Mathf.Pow((r - 0.60f) / 0.42f, 2f));
+                default:
+                    return 0.80f + 0.25f * Mathf.Exp(-Mathf.Pow((r - 0.65f) / 0.35f, 2f));
+            }
+        }
+
+        /// <summary>
+        /// Aerodynamic slipstream wake strength (0..1) behind a rival within [2.2m, 32m] longitudinally and +-3.8m laterally.
+        /// </summary>
+        public static float ComputeSlipstreamFactor(float deltaForwardM, float lateralDeltaM, float speedKmh)
+        {
+            if (speedKmh < 100f || deltaForwardM < 2.2f || deltaForwardM > 32f) return 0f;
+            float absLat = Mathf.Abs(lateralDeltaM);
+            if (absLat > 3.8f) return 0f;
+            float distFactor = 1f - Mathf.Clamp01((deltaForwardM - 4.0f) / 28.0f);
+            float coneFactor = 1f - Mathf.Clamp01(absLat / 3.8f);
+            float speedFactor = Mathf.Clamp01((speedKmh - 100f) / 140f);
+            return Mathf.Clamp01(distFactor * coneFactor * speedFactor * 1.15f);
+        }
 
         public void Initialize(TrackSpline spline, SupercarSpec carSpec, CarUpgradeState up, SupercarRigRefs rigRefs, float startS, float startLane, string id, string displayBadge, bool playerFlag, bool aiFlag)
         {
@@ -122,9 +192,9 @@ namespace NitroApex.Physics
             body = GetComponent<Rigidbody>();
             if (body == null) body = gameObject.AddComponent<Rigidbody>();
             body.mass = Mathf.Clamp(spec.massKg, 1100f, 2200f);
-            body.linearDamping = 0.04f;
-            body.angularDamping = 0.85f;
-            body.centerOfMass = new Vector3(0f, 0.34f, 0.08f);
+            body.linearDamping = 0.025f;
+            body.angularDamping = 1.15f;
+            body.centerOfMass = new Vector3(0f, 0.28f, 0.04f);
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.maxAngularVelocity = 5.5f;
@@ -149,7 +219,7 @@ namespace NitroApex.Physics
             float wheelR = rig != null && rig.hasSeparatedWheels
                 ? Mathf.Clamp(rig.wheelRadius, 0.30f, 0.54f)
                 : Mathf.Clamp(spec.visual.wheelRadius, 0.32f, 0.40f);
-            float suspDist = 0.22f;
+            float suspDist = 0.17f;
             float mountY = wheelR + suspDist * 0.65f;
 
             Vector3[] positions =
@@ -172,8 +242,19 @@ namespace NitroApex.Physics
             }
             string[] names = { "WC_FL", "WC_FR", "WC_RL", "WC_RR" };
 
-            float springK = body.mass * 24f;
-            float damperC = body.mass * 3.1f;
+            // Motorsport natural-frequency suspension (fn = 2.25..2.90 Hz, zeta = 0.72)
+            float cornerMass = body.mass * 0.25f;
+            float fn = 2.25f + (int)spec.carClass * 0.21f;
+            float omega = 2f * Mathf.PI * fn;
+            float springK = cornerMass * omega * omega;
+            float damperC = 2f * 0.72f * Mathf.Sqrt(springK * cornerMass);
+            float hndScale = Mathf.Clamp(spec.EffectiveHandling(upgrades) / 80f, 0.75f, 1.35f);
+            _arbFrontStiff = springK * 0.42f * hndScale;
+            _arbRearStiff = springK * 0.38f * hndScale;
+            _baseForwardStiff = 1.55f;
+            _baseFrontSideStiff = 1.76f;
+            _baseRearSideStiff = 1.66f;
+            _rearSideStiff = _baseRearSideStiff;
 
             for (int i = 0; i < 4; i++)
             {
@@ -184,31 +265,31 @@ namespace NitroApex.Physics
                 wc.mass = 24f;
                 wc.radius = wheelR;
                 wc.suspensionDistance = suspDist;
-                wc.forceAppPointDistance = 0.10f;
+                wc.forceAppPointDistance = 0.08f;
                 wc.suspensionSpring = new JointSpring
                 {
                     spring = springK,
                     damper = damperC,
-                    targetPosition = 0.45f
+                    targetPosition = 0.48f
                 };
 
-                // High-grip racing slick curves
+                // High-grip motorsport slick Pacejka curves
                 wc.forwardFriction = new WheelFrictionCurve
                 {
-                    extremumSlip = 0.35f,
-                    extremumValue = 1.65f,
+                    extremumSlip = 0.32f,
+                    extremumValue = 1.68f,
                     asymptoteSlip = 0.85f,
-                    asymptoteValue = 1.35f,
-                    stiffness = 1.55f
+                    asymptoteValue = 1.38f,
+                    stiffness = _baseForwardStiff
                 };
                 bool isRear = i >= 2;
                 wc.sidewaysFriction = new WheelFrictionCurve
                 {
                     extremumSlip = isRear ? 0.24f : 0.20f,
-                    extremumValue = isRear ? 1.52f : 1.65f,
-                    asymptoteSlip = 0.60f,
-                    asymptoteValue = isRear ? 1.15f : 1.25f,
-                    stiffness = isRear ? 1.65f : 1.75f
+                    extremumValue = isRear ? 1.56f : 1.68f,
+                    asymptoteSlip = 0.62f,
+                    asymptoteValue = isRear ? 1.20f : 1.28f,
+                    stiffness = isRear ? _baseRearSideStiff : _baseFrontSideStiff
                 };
                 wheelColliders[i] = wc;
             }
@@ -303,6 +384,9 @@ namespace NitroApex.Physics
                 return;
 
             float dt = Time.fixedDeltaTime;
+            if (_rampCooldown > 0f) _rampCooldown -= dt;
+            if (_shiftCutTimer > 0f) _shiftCutTimer -= dt;
+            justShiftedUp = false;
 
             if (!_canMove)
             {
@@ -312,6 +396,7 @@ namespace NitroApex.Physics
                     wheelColliders[i].brakeTorque = 4500f;
                 }
                 CountGroundedWheels();
+                _prevVelocity = body.linearVelocity;
                 return;
             }
 
@@ -328,6 +413,7 @@ namespace NitroApex.Physics
                     isWrecked = false;
                     PlaceOnSpline(distanceS, Mathf.Clamp(lateralOffset * 0.4f, -3f, 3f), 0.35f);
                 }
+                _prevVelocity = body.linearVelocity;
                 return;
             }
 
@@ -336,40 +422,61 @@ namespace NitroApex.Physics
             if (isAirborne) _airTime += dt;
             else
             {
-                if (_airTime > 0.65f)
+                if (_airTime > 0.55f)
                 {
                     stunts++;
-                    nitroLevel = Mathf.Clamp01(nitroLevel + 0.22f);
-                    shockwaveShake = Mathf.Max(shockwaveShake, 0.28f);
+                    nitroLevel = Mathf.Clamp01(nitroLevel + 0.24f);
+                    shockwaveShake = Mathf.Max(shockwaveShake, 0.32f);
+                    _chassisHeaveVel -= Mathf.Clamp(_airTime * 0.65f, 0.35f, 1.35f);
+                    activeStunt360 = false;
+                    _stuntSpinProgress = 0f;
                     if (isPlayer) onLanding?.Invoke();
                 }
                 _airTime = 0f;
             }
 
-            // Read forward velocity and track projection
+            // Read forward velocity & compute real longitudinal / lateral G-forces
             Vector3 vel = body.linearVelocity;
+            Vector3 worldAccel = (vel - _prevVelocity) / Mathf.Max(0.001f, dt);
+            _prevVelocity = vel;
+            longitudinalG = Mathf.Lerp(longitudinalG, Mathf.Clamp(Vector3.Dot(worldAccel, transform.forward) / 9.81f, -2.5f, 2.5f), dt * 10f);
+            lateralG = Mathf.Lerp(lateralG, Mathf.Clamp(Vector3.Dot(worldAccel, transform.right) / 9.81f, -2.8f, 2.8f), dt * 10f);
+
             float fwdSpeed = Vector3.Dot(vel, transform.forward);
             speedMs = Mathf.Abs(fwdSpeed);
 
             float maxSpeedMs = spec.EffectiveTopSpeedKmh(upgrades) / 3.6f;
+            float slipBoost = 1f + 0.065f * slipstreamFactor;
             float nitroMult = nitroStage == NitroStage.SHOCKWAVE ? 1.30f
                 : nitroStage == NitroStage.PERFECT ? 1.20f
                 : nitroStage == NitroStage.NORMAL ? 1.12f
                 : 1.0f;
-            float targetTopMs = maxSpeedMs * nitroMult;
+            float targetTopMs = maxSpeedMs * nitroMult * slipBoost;
 
             // Speed-sensitive Ackermann steering
             steerSmooth = Mathf.Lerp(steerSmooth, Mathf.Clamp(_pendingInput.steer, -1f, 1f), dt * 9.5f);
             float maxSteerDeg = Mathf.Lerp(28f, 10.5f, Mathf.Clamp01(speedMs / 75f));
-            bool wantDrift = _pendingInput.brakeOrDrift && speedMs > 12f && !isAirborne;
-            isDrifting = wantDrift && (Mathf.Abs(steerSmooth) > 0.12f || isDrifting);
-            brakeIntensity = _pendingInput.brakeOrDrift ? 1f : 0f;
+
+            // Separate straight-line ABS braking (|steer| < 0.22) from cornering drift initiation
+            bool absStraightBrake = _pendingInput.brakeOrDrift && !isAirborne && Mathf.Abs(_pendingInput.steer) < 0.22f && !isDrifting;
+            bool wantDrift = _pendingInput.brakeOrDrift && speedMs > 14f && !isAirborne && !absStraightBrake;
+            isDrifting = wantDrift && (Mathf.Abs(steerSmooth) > 0.14f || (isDrifting && speedMs > 11f));
+            brakeIntensity = absStraightBrake ? 1f : (isDrifting ? 0.35f : 0f);
+
+            // Thermal brake rotor heating & airflow cooling
+            if (absStraightBrake && speedMs > 4f)
+                brakeTemp = Mathf.MoveTowards(brakeTemp, 1f, 2.2f * dt);
+            else
+                brakeTemp = Mathf.MoveTowards(brakeTemp, 0f, (0.35f + speedMs * 0.015f) * dt);
 
             if (isDrifting)
             {
                 maxSteerDeg *= 1.24f;
-                nitroLevel = Mathf.Clamp01(nitroLevel + dt * 0.22f);
+                float slipGain = Mathf.Clamp01(Mathf.Abs(driftAngleRad) / 0.45f);
+                nitroLevel = Mathf.Clamp01(nitroLevel + dt * (0.14f + 0.14f * slipGain));
             }
+            if (slipstreamFactor > 0.05f)
+                nitroLevel = Mathf.Clamp01(nitroLevel + dt * 0.024f * slipstreamFactor);
 
             // Apply Ackermann inner/outer angle difference on front wheels
             float baseSteer = steerSmooth * maxSteerDeg;
@@ -378,72 +485,93 @@ namespace NitroApex.Physics
             wheelColliders[0].steerAngle = leftSteer;
             wheelColliders[1].steerAngle = rightSteer;
 
-            // 7-speed sequential gearbox + engine torque curve
+            // 7-speed hysteresis dual-clutch gearbox + engine-specific torque curve
             UpdateGearbox(dt, fwdSpeed, maxSpeedMs);
 
             float throttle = Mathf.Clamp01(Mathf.Max(_pendingInput.throttle, nitroStage != NitroStage.NONE ? 1f : 0f));
             throttleCurrent = throttle;
+            float shiftCut = _shiftCutTimer > 0f ? 0.25f : 1f;
             float accelScale = spec.EffectiveAccel(upgrades) / 70f;
-            float baseForce = body.mass * (9.2f * accelScale + (nitroStage != NitroStage.NONE ? 6.5f : 0f));
+            float torqueCurve = EvaluateEngineTorque(spec.engineType, rpmNormalized);
+            float baseForce = body.mass * (9.5f * accelScale * torqueCurve + (nitroStage != NitroStage.NONE ? 6.8f : 0f));
             float gearFactor = GearRatios[Mathf.Clamp(currentGear - 1, 0, GearRatios.Length - 1)] / GearRatios[0];
-            float wheelTorque = (baseForce * spec.visual.wheelRadius * (0.55f + gearFactor * 0.65f)) * throttle;
+            float wheelTorque = (baseForce * spec.visual.wheelRadius * (0.58f + gearFactor * 0.62f)) * throttle * shiftCut;
 
             if (speedMs > targetTopMs) wheelTorque = 0f;
 
-            float brakeTorque = 0f;
-            if (_pendingInput.brakeOrDrift && !isDrifting)
-                brakeTorque = body.mass * 3.8f;
+            // Front-biased ABS braking torque (65% front / 35% rear)
+            float frontBrake = absStraightBrake ? body.mass * 3.1f : 0f;
+            float rearBrake = absStraightBrake ? body.mass * 1.65f : 0f;
 
-            // AWD torque split (40% front / 60% rear for crisp traction + playful rear rotation)
+            // Aerodynamic downforce scales real tire grip with v^2
+            float vSq = vel.sqrMagnitude;
+            downforceN = spec.downforceFactor * vSq * 0.45f;
+            body.AddForce(-transform.up * downforceN, ForceMode.Force);
+            float aeroGripBoost = Mathf.Clamp(downforceN / (body.mass * 9.81f * 2.4f), 0f, 0.34f);
+
+            // Smooth progressive rear lateral stiffness transition (zero 1-frame snap high-side)
+            float targetRearStiff = isDrifting ? 0.84f : _baseRearSideStiff;
+            float stiffRate = isDrifting ? 5.2f : 3.5f;
+            _rearSideStiff = Mathf.MoveTowards(_rearSideStiff, targetRearStiff, stiffRate * dt);
+            float gripEnv = biomeGripMultiplier * (1f + aeroGripBoost);
+
+            // AWD torque split (40% front / 60% rear)
             for (int i = 0; i < 4; i++)
             {
-                float split = i < 2 ? 0.20f : 0.30f;
+                bool isRear = i >= 2;
+                float split = isRear ? 0.30f : 0.20f;
                 wheelColliders[i].motorTorque = wheelTorque * split * 2.2f;
-                wheelColliders[i].brakeTorque = brakeTorque;
+                wheelColliders[i].brakeTorque = isRear ? rearBrake : frontBrake;
 
-                // Dynamic rear slip adjustment when drifting
-                if (i >= 2)
-                {
-                    var sf = wheelColliders[i].sidewaysFriction;
-                    sf.stiffness = isDrifting ? 0.72f : 1.65f;
-                    wheelColliders[i].sidewaysFriction = sf;
-                }
+                var ff = wheelColliders[i].forwardFriction;
+                ff.stiffness = _baseForwardStiff * gripEnv;
+                wheelColliders[i].forwardFriction = ff;
+
+                var sf = wheelColliders[i].sidewaysFriction;
+                sf.stiffness = (isRear ? _rearSideStiff : _baseFrontSideStiff) * gripEnv;
+                wheelColliders[i].sidewaysFriction = sf;
             }
 
-            // Physical forward drive assist + 3-stage nitro rocket thrust so cars accelerate crisply on real hills/ramps
+            // Physical forward drive assist + 3-stage nitro rocket thrust
             if (groundedWheelCount >= 2 && throttle > 0.05f && fwdSpeed < targetTopMs)
             {
-                float nitroThrust = nitroStage == NitroStage.SHOCKWAVE ? 18.5f
-                    : nitroStage == NitroStage.PERFECT ? 13.0f
-                    : nitroStage == NitroStage.NORMAL ? 8.8f
+                float nitroThrust = nitroStage == NitroStage.SHOCKWAVE ? 19.0f
+                    : nitroStage == NitroStage.PERFECT ? 13.4f
+                    : nitroStage == NitroStage.NORMAL ? 9.0f
                     : 0f;
-                float driveAccel = 5.4f * accelScale + nitroThrust;
+                float driveAccel = (5.6f * accelScale * torqueCurve * shiftCut) + nitroThrust;
                 body.AddForce(transform.forward * (body.mass * driveAccel * throttle), ForceMode.Force);
             }
 
-            // Aerodynamic downforce + quadratic drag
-            float vSq = vel.sqrMagnitude;
-            float downforce = spec.downforceFactor * vSq * 0.42f;
-            body.AddForce(-transform.up * downforce, ForceMode.Force);
-            float drag = spec.dragCoeff * vSq * 0.22f;
+            // Quadratic aerodynamic drag with slipstream drafting reduction (up to -32%)
+            float dragMult = 1f - 0.32f * slipstreamFactor;
+            float drag = spec.dragCoeff * vSq * 0.22f * dragMult;
             if (vSq > 1f) body.AddForce(-vel.normalized * drag, ForceMode.Force);
 
-            // Front & Rear Anti-Roll Bars for realistic flat cornering
-            ApplyAntiRollBar(wheelColliders[0], wheelColliders[1], 7500f);
-            ApplyAntiRollBar(wheelColliders[2], wheelColliders[3], 6800f);
+            // Handling-scaled Front & Rear Anti-Roll Bars
+            ApplyAntiRollBar(wheelColliders[0], wheelColliders[1], _arbFrontStiff);
+            ApplyAntiRollBar(wheelColliders[2], wheelColliders[3], _arbRearStiff);
 
-            // Yaw drift stability assist so high-speed steering feels responsive and never spins out
+            // Newtonian yaw stability torque & self-aligning drift counter-steer (zero velocity lerp overwrite!)
             if (!isAirborne && speedMs > 4f)
             {
                 Vector3 localVel = transform.InverseTransformDirection(vel);
                 driftAngleRad = Mathf.Atan2(localVel.x, Mathf.Max(Mathf.Abs(localVel.z), 1f));
+                float hndScale = Mathf.Clamp(spec.EffectiveHandling(upgrades) / 80f, 0.75f, 1.35f);
                 if (!isDrifting)
                 {
-                    float dampYaw = -body.angularVelocity.y * body.mass * 0.55f;
+                    // Physical ESP yaw damping + lateral tire cornering stabilization force
+                    float dampYaw = -body.angularVelocity.y * body.mass * 0.85f * hndScale;
                     body.AddTorque(transform.up * dampYaw, ForceMode.Force);
-                    // Gentle velocity alignment for crisp supercar turn-in
-                    Vector3 desiredVel = Vector3.Lerp(vel, transform.forward * fwdSpeed, dt * (2.6f * (spec.EffectiveHandling(upgrades) / 80f)));
-                    body.linearVelocity = new Vector3(desiredVel.x, vel.y, desiredVel.z);
+                    float latStabilize = -localVel.x * body.mass * (1.85f * hndScale);
+                    body.AddForce(transform.right * latStabilize, ForceMode.Force);
+                }
+                else
+                {
+                    // Progressive counter-steer self-aligning torque so drifts feel heroic & controllable
+                    float selfAlign = -driftAngleRad * body.mass * 1.45f;
+                    float yawDamp = -body.angularVelocity.y * body.mass * 0.45f;
+                    body.AddTorque(transform.up * (selfAlign + yawDamp), ForceMode.Force);
                 }
             }
 
@@ -507,11 +635,18 @@ namespace NitroApex.Physics
                 body.AddTorque(alignAxis * (body.mass * 14f), ForceMode.Force);
             }
 
-            // Upright roll stabilization so high-speed barrier impacts never tip the car 90° onto a wall
-            if (!isAirborne && Vector3.Dot(transform.up, frame.up) < 0.94f)
+            // Upright roll stabilization on ground + gentle attitude leveling in mid-air
+            float upDot = Vector3.Dot(transform.up, frame.up);
+            onKerb = !isAirborne && Mathf.Abs(lateralOffset) > frame.halfWidth - 0.65f && speedMs > 8f;
+            if (!isAirborne && upDot < 0.94f)
             {
                 Vector3 uprightTorque = Vector3.Cross(transform.up, frame.up);
                 body.AddTorque(uprightTorque * (body.mass * 36f) - body.angularVelocity * (body.mass * 1.8f), ForceMode.Force);
+            }
+            else if (isAirborne)
+            {
+                Vector3 airAlign = Vector3.Cross(transform.up, Vector3.up);
+                body.AddTorque(airAlign * (body.mass * 10.5f) - body.angularVelocity * (body.mass * 2.2f), ForceMode.Force);
             }
 
             // Keep cars inside playable corridor if a fast impact pushes them over a guardrail
@@ -563,24 +698,61 @@ namespace NitroApex.Physics
         {
             if (_gearShiftTimer > 0f) _gearShiftTimer -= dt;
             float norm = Mathf.Clamp01(Mathf.Abs(fwdSpeed) / Mathf.Max(10f, maxSpeedMs));
-            int targetGear = Mathf.Clamp(Mathf.FloorToInt(norm * 6.95f) + 1, 1, 7);
-            if (targetGear != currentGear && _gearShiftTimer <= 0f)
-            {
-                currentGear = targetGear;
-                _gearShiftTimer = 0.14f;
-            }
-            float bandMin = (currentGear - 1) / 7f;
             float bandSpan = 1f / 7f;
+            float rawBand = (norm - (currentGear - 1) * bandSpan) / bandSpan;
+
+            if (_gearShiftTimer <= 0f)
+            {
+                if (rawBand > 0.91f && currentGear < 7)
+                {
+                    currentGear++;
+                    _gearShiftTimer = 0.22f;
+                    _shiftCutTimer = spec.engineType == EngineType.V8_HYBRID ? 0.032f : 0.065f;
+                    justShiftedUp = true;
+                    _shiftBackfirePending = true;
+                }
+                else if (rawBand < 0.44f && currentGear > 1 && norm < 0.90f)
+                {
+                    currentGear--;
+                    _gearShiftTimer = 0.18f;
+                }
+            }
+
+            float bandMin = (currentGear - 1) * bandSpan;
             float targetRpm = Mathf.Clamp01((norm - bandMin) / bandSpan) * 0.72f + 0.24f;
-            rpmNormalized = Mathf.Lerp(rpmNormalized, targetRpm, dt * 10f);
+            rpmNormalized = Mathf.Lerp(rpmNormalized, targetRpm, dt * 11f);
         }
 
         public void LaunchRamp(RampType type)
         {
-            if (body == null || isAirborne || speedMs < 18f) return;
-            body.AddForce(Vector3.up * (body.mass * (type == RampType.BARREL_ROLL ? 6.8f : 5.6f)), ForceMode.Impulse);
-            nitroLevel = Mathf.Clamp01(nitroLevel + 0.12f);
+            if (body == null || isAirborne || speedMs < 18f || _rampCooldown > 0f) return;
+            _rampCooldown = 0.65f;
+            body.AddForce(Vector3.up * (body.mass * (type == RampType.BARREL_ROLL ? 7.2f : 5.8f)), ForceMode.Impulse);
+            nitroLevel = Mathf.Clamp01(nitroLevel + 0.14f);
+            if (type == RampType.BARREL_ROLL || isDrifting)
+            {
+                activeStunt360 = true;
+                _stuntIsBarrelRoll = (type == RampType.BARREL_ROLL);
+                _stuntSpinProgress = 0f;
+                _stuntSpinDuration = _stuntIsBarrelRoll ? 1.05f : 0.85f;
+            }
             if (isPlayer) onRampLaunch?.Invoke();
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (collision == null || rig == null || isEliminated) return;
+            float relSpeed = collision.relativeVelocity.magnitude;
+            if (relSpeed < 5.5f) return;
+
+            if (rig.impactSparks != null && collision.contactCount > 0)
+            {
+                rig.impactSparks.transform.position = collision.GetContact(0).point;
+                rig.impactSparks.Emit(Mathf.Clamp(Mathf.RoundToInt(relSpeed * 1.4f), 8, 28));
+            }
+            float intensity = Mathf.Clamp01(relSpeed / 24f);
+            shockwaveShake = Mathf.Max(shockwaveShake, intensity * 0.55f);
+            if (isPlayer) onCollision?.Invoke(intensity);
         }
 
         public void HitBoostPad()
@@ -652,6 +824,41 @@ namespace NitroApex.Physics
             bool emitSkid = isDrifting && groundedWheelCount >= 2;
             if (rig.skidLeft != null) rig.skidLeft.emitting = emitSkid;
             if (rig.skidRight != null) rig.skidRight.emitting = emitSkid;
+
+            // Spring-damped secondary chassis motion (squat, dive, cornering roll, landing heave, 360° air stunts)
+            if (rig.chassisPivot != null)
+            {
+                float targetPitch = Mathf.Clamp(-longitudinalG * 1.65f, -2.4f, 2.8f);
+                if (nitroStage != NitroStage.NONE) targetPitch -= 0.75f;
+                float targetRoll = Mathf.Clamp(-lateralG * 1.95f, -3.8f, 3.8f);
+                _chassisPitch = Mathf.Lerp(_chassisPitch, targetPitch, dt * 8.5f);
+                _chassisRoll = Mathf.Lerp(_chassisRoll, targetRoll, dt * 8.5f);
+
+                // Spring-damper landing compression / rebound heave
+                float springForce = -_chassisHeave * 95f - _chassisHeaveVel * 12f;
+                _chassisHeaveVel += springForce * dt;
+                _chassisHeave = Mathf.Clamp(_chassisHeave + _chassisHeaveVel * dt, -0.14f, 0.08f);
+
+                // Subtle high-RPM engine micro-vibration
+                float vib = (rpmNormalized > 0.78f && !isAirborne) ? Mathf.Sin(Time.time * 78f) * 0.004f * (rpmNormalized - 0.75f) : 0f;
+                rig.chassisPivot.localPosition = new Vector3(0f, _chassisHeave + vib, 0f);
+
+                float stuntRoll = 0f;
+                float stuntYaw = 0f;
+                if (activeStunt360)
+                {
+                    _stuntSpinProgress = Mathf.Clamp01(_stuntSpinProgress + dt / Mathf.Max(0.4f, _stuntSpinDuration));
+                    float ease = _stuntSpinProgress * _stuntSpinProgress * (3f - 2f * _stuntSpinProgress);
+                    if (_stuntIsBarrelRoll) stuntRoll = ease * 360f;
+                    else stuntYaw = ease * 360f;
+                    if (_stuntSpinProgress >= 1f) activeStunt360 = false;
+                }
+                rig.chassisPivot.localRotation = Quaternion.Euler(_chassisPitch, stuntYaw, _chassisRoll + stuntRoll);
+            }
+
+            // Thermal brake rotor glow, F1 rain strobe & gearshift exhaust backfire flash
+            RealCarAssembler.UpdateDynamicVisuals(rig, speedKmh, brakeIntensity > 0.1f, nitroStage, brakeTemp, _shiftBackfirePending);
+            _shiftBackfirePending = false;
 
             // Drive separated multi-part 3D wheel meshes from real PhysX WheelCollider world poses
             if (rig.hasSeparatedWheels && wheelColliders != null && rig.wheelMeshes != null)

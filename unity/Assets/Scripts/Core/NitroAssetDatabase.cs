@@ -37,6 +37,7 @@ namespace NitroApex.Core
         public Texture hdriSunset;
 
         public Shader realCarShader;
+        public Shader supercarShader;
         public Shader skyboxShader;
 
         private static NitroAssetDatabase _cached;

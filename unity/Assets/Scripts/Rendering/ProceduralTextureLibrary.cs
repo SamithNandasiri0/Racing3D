@@ -25,6 +25,11 @@ namespace NitroApex.Rendering
         private static Texture2D _skyscraperEmission;
         private static Texture2D _brakeRotorAlbedo;
         private static Texture2D _contactShadow;
+        private static Texture2D _boostPadAlbedo;
+        private static Texture2D _boostPadEmission;
+        private static Texture2D _checkeredGrid;
+        private static Texture2D _cornerChevron;
+        private static Texture2D _softLightPool;
 
         private static float Hash(int x, int y, int seed)
         {
@@ -406,6 +411,114 @@ namespace NitroApex.Rendering
             }
             _contactShadow.SetPixels32(px);
             return FinalizeTex(_contactShadow, false, false);
+        }
+
+        private static void EnsureBoostPad()
+        {
+            if (_boostPadAlbedo != null) return;
+            const int w = 128;
+            const int h = 256;
+            _boostPadAlbedo = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
+            _boostPadEmission = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
+            var alb = new Color32[w * h];
+            var em = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)h;
+                float repV = Mathf.Repeat(v * 3f, 1f);
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (float)(w - 1);
+                    float dx = Mathf.Abs(u - 0.5f) * 2f; // 0 center .. 1 edge
+                    float border = dx > 0.88f ? 1f : 0f;
+                    // Forward-pointing chevron arrow band
+                    float chevPos = repV - (1f - dx) * 0.52f;
+                    float band = Mathf.Exp(-Mathf.Pow((chevPos - 0.28f) * 8.5f, 2f)) * (1f - Mathf.SmoothStep(0.76f, 0.90f, dx));
+                    float glow = Mathf.Clamp01(band * 1.15f + border * 0.85f);
+                    Color baseCol = Color.Lerp(new Color(0.03f, 0.12f, 0.24f), new Color(0.18f, 0.86f, 1.0f), glow);
+                    Color emCol = Color.Lerp(Color.black, new Color(0.22f, 0.90f, 1.0f), Mathf.Clamp01(band * 1.25f + border * 0.65f));
+                    alb[y * w + x] = baseCol;
+                    em[y * w + x] = emCol;
+                }
+            }
+            _boostPadAlbedo.SetPixels32(alb);
+            FinalizeTex(_boostPadAlbedo, true, true);
+            _boostPadEmission.SetPixels32(em);
+            FinalizeTex(_boostPadEmission, true, true);
+        }
+
+        public static Texture2D BoostPadAlbedo() { EnsureBoostPad(); return _boostPadAlbedo; }
+        public static Texture2D BoostPadEmission() { EnsureBoostPad(); return _boostPadEmission; }
+
+        public static Texture2D CheckeredGridTexture()
+        {
+            if (_checkeredGrid != null) return _checkeredGrid;
+            const int w = 256;
+            const int h = 64;
+            _checkeredGrid = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                int cy = (y * 4) / h;
+                for (int x = 0; x < w; x++)
+                {
+                    int cx = (x * 16) / w;
+                    bool white = ((cx + cy) & 1) == 0;
+                    float edge = (y < 4 || y >= h - 4) ? 1f : 0f;
+                    float lum = edge > 0.5f ? 0.95f : (white ? 0.92f : 0.06f);
+                    px[y * w + x] = new Color(lum, lum, lum, 1f);
+                }
+            }
+            _checkeredGrid.SetPixels32(px);
+            return FinalizeTex(_checkeredGrid, false, true);
+        }
+
+        public static Texture2D CornerChevronSignTexture()
+        {
+            if (_cornerChevron != null) return _cornerChevron;
+            const int w = 128;
+            const int h = 64;
+            _cornerChevron = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = (y / (float)(h - 1)) * 2f - 1f; // -1..1
+                float av = Mathf.Abs(v);
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (float)(w - 1);
+                    float d1 = Mathf.Abs((u - 0.32f) + av * 0.24f);
+                    float d2 = Mathf.Abs((u - 0.68f) + av * 0.24f);
+                    bool arrow = (d1 < 0.095f || d2 < 0.095f) && av < 0.84f;
+                    bool frame = u < 0.04f || u > 0.96f || av > 0.90f;
+                    px[y * w + x] = arrow
+                        ? new Color(1.0f, 0.78f, 0.08f, 1f)
+                        : (frame ? new Color(0.24f, 0.26f, 0.30f, 1f) : new Color(0.05f, 0.06f, 0.08f, 1f));
+                }
+            }
+            _cornerChevron.SetPixels32(px);
+            return FinalizeTex(_cornerChevron, false, true);
+        }
+
+        public static Texture2D SoftLightPoolTexture()
+        {
+            if (_softLightPool != null) return _softLightPool;
+            const int s = 128;
+            _softLightPool = new Texture2D(s, s, TextureFormat.RGBA32, false, false);
+            var px = new Color32[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                float v = (y / (float)(s - 1)) * 2f - 1f;
+                for (int x = 0; x < s; x++)
+                {
+                    float u = (x / (float)(s - 1)) * 2f - 1f;
+                    float r2 = u * u + v * v;
+                    float g = Mathf.Clamp01(Mathf.Exp(-r2 * 4.8f) * Mathf.SmoothStep(1.0f, 0.65f, Mathf.Sqrt(r2)));
+                    px[y * s + x] = new Color(1f, 1f, 1f, g);
+                }
+            }
+            _softLightPool.SetPixels32(px);
+            return FinalizeTex(_softLightPool, false, false);
         }
     }
 }

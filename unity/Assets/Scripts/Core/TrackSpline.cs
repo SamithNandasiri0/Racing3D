@@ -167,6 +167,21 @@ namespace NitroApex.Core
             return ProjectNearest(worldPos, hintDistanceS, out _).distanceS;
         }
 
+        /// <summary>
+        /// Signed horizontal turn curvature in rad/m (+ = right turn, - = left turn).
+        /// </summary>
+        public float EvaluateCurvature(float distanceS, float windowMeters = 12f)
+        {
+            float w = Mathf.Max(2f, windowMeters);
+            SplineFrame back = Evaluate(distanceS - w);
+            SplineFrame ahead = Evaluate(distanceS + w);
+            Vector3 b = new Vector3(back.forward.x, 0f, back.forward.z);
+            Vector3 a = new Vector3(ahead.forward.x, 0f, ahead.forward.z);
+            if (b.sqrMagnitude < 1e-4f || a.sqrMagnitude < 1e-4f) return 0f;
+            float angleRad = Vector3.SignedAngle(b.normalized, a.normalized, Vector3.up) * Mathf.Deg2Rad;
+            return angleRad / (2f * w);
+        }
+
         public static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
         {
             float t2 = t * t;

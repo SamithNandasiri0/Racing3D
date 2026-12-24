@@ -124,8 +124,12 @@ Shader "Universal Render Pipeline/NitroSupercar"
                 float flakeMask = metallic * _FlakeStrength * (1.0 - smoothstep(0.65, 1.0, abs(dot(N, V))));
                 float3 Nflake = normalize(N + float3(flake, -flake * 0.6, flake * 0.8) * flakeMask);
 
-                // Ground-facing ambient occlusion for weight/realism along rocker panels
-                float groundAO = lerp(0.32, 1.0, smoothstep(-0.35, 0.38, N.y));
+                // Ground-facing + elevation-safe rocker panel ambient occlusion (works on tracks below y=0)
+                float3 objOriginWS = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
+                float3 objUpWS = normalize(float3(UNITY_MATRIX_M._m01, UNITY_MATRIX_M._m11, UNITY_MATRIX_M._m21) + float3(0, 1e-5, 0));
+                float localHeight = dot(IN.worldPos - objOriginWS, objUpWS);
+                float heightAO = lerp(0.78, 1.0, smoothstep(0.02, 0.32, localHeight));
+                float groundAO = lerp(0.62, 1.0, smoothstep(-0.35, 0.38, N.y)) * heightAO;
 
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.worldPos);
                 Light mainLight = GetMainLight(shadowCoord);
@@ -165,11 +169,13 @@ Shader "Universal Render Pipeline/NitroSupercar"
                 float3 specTint = lerp(float3(1.0, 1.0, 1.0), albedo, metallic * 0.78);
                 float3 specular = mainLight.color * (specTint * specBase * 0.65 + specCoat * 1.35 * coatWeight);
 
-                // Real URP ReflectionProbe / Skybox environment reflections
+                // Real URP ReflectionProbe / Skybox environment reflections with horizon specular occlusion
                 float3 R = reflect(-V, N);
                 float envRough = saturate(1.0 - smooth);
-                float3 envBase = GlossyEnvironmentReflection(R, IN.worldPos, envRough * 0.55 + 0.06, groundAO);
-                float3 envCoat = GlossyEnvironmentReflection(R, IN.worldPos, envRough * 0.18 + 0.015, groundAO);
+                float horizonOcc = saturate(1.0 + dot(R, N));
+                horizonOcc *= horizonOcc;
+                float3 envBase = GlossyEnvironmentReflection(R, IN.worldPos, envRough * 0.55 + 0.05, groundAO * horizonOcc);
+                float3 envCoat = GlossyEnvironmentReflection(R, IN.worldPos, envRough * 0.14 + 0.015, groundAO * horizonOcc);
 
                 // Physical Schlick Fresnel (clearcoat F0 = 0.04, metallic base F0 tinted)
                 float fresnelCoat = 0.04 + 0.96 * pow(1.0 - ndotv, 5.0);

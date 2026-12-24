@@ -64,8 +64,9 @@ namespace NitroApex.UI
         private GarageTab _garageTab = GarageTab.UPGRADE;
 
         // Race / Ad / Pause / Results refs
-        private Text _hudSpeed, _hudGear, _hudRank, _hudLap, _hudTime, _hudCountdown, _hudModeBadge;
-        private Image _hudNitroFill, _hudRpmFill;
+        private Text _hudSpeed, _hudGear, _hudRank, _hudLap, _hudTime, _hudCountdown, _hudModeBadge, _hudStatusPillText;
+        private GameObject _hudStatusPill;
+        private Image _hudNitroFill, _hudRpmFill, _hudSpeedStreakL, _hudSpeedStreakR;
         private GameObject _hudSteerBtns, _hudSteerWheel;
         private RectTransform _hudWheelGraphic;
         private Text _pausePatchLabel, _pauseControlLabel;
@@ -299,7 +300,7 @@ namespace NitroApex.UI
             if (_hudGear != null) _hudGear.text = "G" + car.currentGear;
             if (_hudRpmFill != null)
             {
-                _hudRpmFill.fillAmount = Mathf.Clamp01(car.rpmNormalized);
+                _hudRpmFill.fillAmount = Mathf.Lerp(_hudRpmFill.fillAmount, Mathf.Clamp01(car.rpmNormalized), Time.unscaledDeltaTime * 14f);
                 _hudRpmFill.color = car.rpmNormalized > 0.85f ? NitroPalette.RaceRed : car.rpmNormalized > 0.65f ? NitroPalette.NitroAmber : NitroPalette.Emerald;
             }
             if (_hudWheelGraphic != null)
@@ -309,11 +310,38 @@ namespace NitroApex.UI
             _hudTime.text = FormatTime(race.raceTimeSec);
             _hudModeBadge.text = race.currentMode == RaceMode.ELIMINATION ? "ELIM" : race.currentMode == RaceMode.TIME_ATTACK ? "TIME" : race.currentTrack.code;
             _hudCountdown.text = race.phase == RacePhase.COUNTDOWN ? (race.countdownNumber > 0 ? race.countdownNumber.ToString() : "GO!") : "";
-            _hudNitroFill.fillAmount = car.nitroLevel;
+            _hudNitroFill.fillAmount = Mathf.Lerp(_hudNitroFill.fillAmount, car.nitroLevel, Time.unscaledDeltaTime * 12f);
             _hudNitroFill.color = car.nitroStage == NitroStage.SHOCKWAVE ? NitroPalette.ShockwaveViolet
                 : car.nitroStage == NitroStage.PERFECT ? NitroPalette.NitroAmber
                 : car.inPerfectZone ? NitroPalette.AcidGreen
                 : NitroPalette.NeonCyan;
+
+            // Contextual status pill (STUNT / SHOCKWAVE / SLIPSTREAM / DRIFT)
+            if (_hudStatusPill != null && _hudStatusPillText != null)
+            {
+                string label = null;
+                Color pillCol = NitroPalette.NeonCyan;
+                if (car.activeStunt360) { label = "360° AIR STUNT"; pillCol = NitroPalette.NitroAmber; }
+                else if (car.nitroStage == NitroStage.SHOCKWAVE) { label = "SHOCKWAVE"; pillCol = NitroPalette.ShockwaveViolet; }
+                else if (car.slipstreamFactor > 0.16f) { label = "SLIPSTREAM"; pillCol = NitroPalette.Emerald; }
+                else if (car.isDrifting) { label = "DRIFT"; pillCol = NitroPalette.FromHex(0x38BDF8); }
+
+                _hudStatusPill.SetActive(label != null);
+                if (label != null)
+                {
+                    _hudStatusPillText.text = label;
+                    _hudStatusPillText.color = pillCol;
+                }
+            }
+
+            // Peripheral speed-streak edge glow bars above 260 km/h or during Nitro
+            float streakAlpha = Mathf.Clamp01((car.speedKmh - 260f) / 160f) * 0.18f
+                + (car.nitroStage != NitroStage.NONE ? 0.14f : 0f);
+            Color sc = car.nitroStage == NitroStage.SHOCKWAVE ? NitroPalette.ShockwaveViolet
+                : car.nitroStage == NitroStage.PERFECT ? NitroPalette.NitroAmber
+                : NitroPalette.NeonCyan;
+            if (_hudSpeedStreakL != null) _hudSpeedStreakL.color = new Color(sc.r, sc.g, sc.b, streakAlpha);
+            if (_hudSpeedStreakR != null) _hudSpeedStreakR.color = new Color(sc.r, sc.g, sc.b, streakAlpha);
         }
 
         public void ShowResults(RaceResult res)
@@ -836,6 +864,20 @@ namespace NitroApex.UI
             _hudNitroFill.fillMethod = Image.FillMethod.Horizontal;
             _hudNitroFill.color = NitroPalette.FromHex(0x38BDF8);
             Stretch(fillGo.GetComponent<RectTransform>());
+
+            // Contextual status pill above nitro bar
+            _hudStatusPill = CreateGlassBox("StatusPill", _hudPanel.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 68), new Vector2(248, 36));
+            _hudStatusPill.GetComponent<Image>().color = new Color(0.04f, 0.06f, 0.09f, 0.84f);
+            _hudStatusPillText = CreateText(_hudStatusPill.transform, "SLIPSTREAM", 17, NitroPalette.Emerald, Vector2.zero, new Vector2(236, 32), TextAnchor.MiddleCenter, AnchorPresets.MiddleCenter);
+            _hudStatusPill.SetActive(false);
+
+            // Subtle peripheral speed-streak edge glow bars (>260 km/h or Nitro)
+            var stL = CreateBoxImage(_hudPanel.transform, new Color(0.22f, 0.74f, 0.97f, 0f), new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, new Vector2(18, 0));
+            _hudSpeedStreakL = stL.GetComponent<Image>();
+            _hudSpeedStreakL.raycastTarget = false;
+            var stR = CreateBoxImage(_hudPanel.transform, new Color(0.22f, 0.74f, 0.97f, 0f), new Vector2(1, 0), new Vector2(1, 1), new Vector2(-18, 0), new Vector2(18, 0));
+            _hudSpeedStreakR = stR.GetComponent<Image>();
+            _hudSpeedStreakR.raycastTarget = false;
 
             _hudSteerBtns = CreateFullRect("TouchSteerBtns", _hudPanel.transform);
             CreateHoldButton(_hudSteerBtns.transform, NitroIconId.Left, AnchorPresets.BottomLeft, new Vector2(28, 28), held => touchLeftHeld = held);

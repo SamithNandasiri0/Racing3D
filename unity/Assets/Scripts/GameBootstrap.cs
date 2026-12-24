@@ -93,11 +93,11 @@ namespace NitroApex
             if (raceManager == null) raceManager = gameObject.AddComponent<RaceManager>();
             if (audioSynth == null) audioSynth = gameObject.AddComponent<ProceduralAudioSynth>();
             raceManager.onCountdownBeep = isGo => audioSynth?.PlayCountdownBeep(isGo);
-            raceManager.onTakedown = () => audioSynth?.PlayTakedown();
-            raceManager.onPlayerCollision = imp => audioSynth?.PlayCollision(imp);
-            raceManager.onPlayerBoostPad = () => audioSynth?.PlayBoostPad();
+            raceManager.onTakedown = () => { audioSynth?.PlayTakedown(); cameraRig?.AddTrauma(0.55f); };
+            raceManager.onPlayerCollision = imp => { audioSynth?.PlayCollision(imp); cameraRig?.AddTrauma(imp * 0.72f); };
+            raceManager.onPlayerBoostPad = () => { audioSynth?.PlayBoostPad(); cameraRig?.AddTrauma(0.22f); };
             raceManager.onPlayerRampLaunch = () => audioSynth?.PlayRampLaunch();
-            raceManager.onPlayerLanding = () => audioSynth?.PlayLandingThud();
+            raceManager.onPlayerLanding = () => { audioSynth?.PlayLandingThud(); cameraRig?.AddTrauma(0.32f); };
             raceManager.onPlayerBottle = gold => audioSynth?.PlayBottlePickup(gold);
             if (Multiplayer == null) Multiplayer = gameObject.AddComponent<MultiplayerClient>();
             Multiplayer.Configure(Profile.serverUrl, Profile.playerId, Profile.badge, Profile.selectedCarId, info =>

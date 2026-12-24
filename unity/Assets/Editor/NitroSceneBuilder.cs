@@ -145,6 +145,13 @@ namespace NitroApex.EditorTools
             colAdj.saturation.Override(6f);
             colAdj.contrast.Override(10f);
             AssetDatabase.AddObjectToAsset(colAdj, profile);
+            var chromAb = profile.Add<ChromaticAberration>(true);
+            chromAb.intensity.Override(0f);
+            AssetDatabase.AddObjectToAsset(chromAb, profile);
+            var lensDist = profile.Add<LensDistortion>(true);
+            lensDist.intensity.Override(0f);
+            lensDist.scale.Override(1f);
+            AssetDatabase.AddObjectToAsset(lensDist, profile);
             EditorUtility.SetDirty(profile);
 
             var volGo = new GameObject("GlobalVolume");
@@ -339,6 +346,7 @@ namespace NitroApex.EditorTools
             db.hdriDaySky = AssetDatabase.LoadAssetAtPath<Texture>("Assets/Textures/Sky/sky.exr");
             db.hdriSunset = null;
             db.realCarShader = Shader.Find("NitroApex/RealCarPBR");
+            db.supercarShader = Shader.Find("Universal Render Pipeline/NitroSupercar");
             db.skyboxShader = Shader.Find("Skybox/Panoramic");
 
             EditorUtility.SetDirty(db);

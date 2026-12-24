@@ -81,4 +81,5 @@ MonoBehaviour:
   hdriDaySky: {fileID: 2800000, guid: 90a2fe799c54c9e4d9993b7840b286aa, type: 3}
   hdriSunset: {fileID: 0}
   realCarShader: {fileID: 4800000, guid: 3ecde484f3b09e5468e6d5a1637b9088, type: 3}
+  supercarShader: {fileID: 4800000, guid: f55b0d1721685fd4f852946a485f39a7, type: 3}
   skyboxShader: {fileID: 108, guid: 0000000000000000f000000000000000, type: 0}

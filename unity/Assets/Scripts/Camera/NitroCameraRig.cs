@@ -1,6 +1,8 @@
 using NitroApex.Core;
 using NitroApex.Physics;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace NitroApex.CameraSystem
 {
@@ -16,6 +18,44 @@ namespace NitroApex.CameraSystem
         private Vector3 _velocity;
         private float _currentFov = 62f;
         private float _currentRoll;
+        private float _trauma;
+        private float _shiftKick;
+        private Vector3 _blendedFwd = Vector3.forward;
+
+        // Runtime URP Volume overrides modulated dynamically with speed & Nitro
+        private bool _volumeBound;
+        private ChromaticAberration _chromAb;
+        private LensDistortion _lensDist;
+        private Vignette _vignette;
+        private Bloom _bloom;
+
+        public void AddTrauma(float amount) => _trauma = Mathf.Clamp01(_trauma + amount);
+
+        private void EnsureVolumeRefs()
+        {
+            if (_volumeBound) return;
+            _volumeBound = true;
+            var vol = FindFirstObjectByType<Volume>();
+            if (vol == null || vol.profile == null) return;
+            vol.profile.TryGet(out _chromAb);
+            vol.profile.TryGet(out _lensDist);
+            vol.profile.TryGet(out _vignette);
+            vol.profile.TryGet(out _bloom);
+        }
+
+        private void ApplyPostFx(float speedRatio, float nitroIntensity, float dt)
+        {
+            EnsureVolumeRefs();
+            float fx = Mathf.Clamp01(speedRatio * 0.55f + nitroIntensity * 0.72f);
+            if (_chromAb != null)
+                _chromAb.intensity.value = Mathf.Lerp(_chromAb.intensity.value, fx * 0.28f, dt * 8f);
+            if (_lensDist != null)
+                _lensDist.intensity.value = Mathf.Lerp(_lensDist.intensity.value, -fx * 0.15f, dt * 7f);
+            if (_vignette != null)
+                _vignette.intensity.value = Mathf.Lerp(_vignette.intensity.value, 0.16f + fx * 0.12f, dt * 6f);
+            if (_bloom != null)
+                _bloom.intensity.value = Mathf.Lerp(_bloom.intensity.value, 0.28f + nitroIntensity * 0.16f, dt * 7f);
+        }
 
         public void SetShowroomDrag(float dx, float dy)
         {
@@ -51,6 +91,7 @@ namespace NitroApex.CameraSystem
             targetCamera.transform.LookAt(pivot + Vector3.up * -0.04f);
             _currentFov = Mathf.Lerp(_currentFov, 42f, dt * 5f);
             targetCamera.fieldOfView = _currentFov;
+            ApplyPostFx(0f, 0f, dt);
         }
 
         public void UpdateShowroom(Transform carTarget, bool garageFocus, float dt)
@@ -69,6 +110,7 @@ namespace NitroApex.CameraSystem
             targetCamera.transform.LookAt(pivot + Vector3.up * (garageFocus ? -0.14f : 0.04f));
             _currentFov = Mathf.Lerp(_currentFov, garageFocus ? 41f : 43f, dt * 6f);
             targetCamera.fieldOfView = _currentFov;
+            ApplyPostFx(0f, 0f, dt);
         }
 
         public void UpdateRacing(ArcadeCarController player, float dt)
@@ -95,26 +137,52 @@ namespace NitroApex.CameraSystem
             }
 
             float speedRatio = Mathf.Clamp01(player.speedKmh / 420f);
+            float nitroIntensity = player.nitroStage == NitroStage.SHOCKWAVE ? 1.0f
+                : player.nitroStage == NitroStage.PERFECT ? 0.70f
+                : player.nitroStage == NitroStage.NORMAL ? 0.42f
+                : 0f;
             float nitroBoostFov = player.nitroStage == NitroStage.SHOCKWAVE ? 19f
                 : player.nitroStage == NitroStage.PERFECT ? 13f
                 : player.nitroStage == NitroStage.NORMAL ? 8f
                 : 0f;
-            targetFov += speedRatio * 11f + nitroBoostFov;
+            targetFov += speedRatio * 12f + nitroBoostFov + player.slipstreamFactor * 3.5f;
 
-            // Follow track heading (never barrel-roll / flat-spin the camera beneath the road!)
+            // Longitudinal G-force pullback & upshift punch
+            if (player.justShiftedUp) _shiftKick = 0.42f;
+            _shiftKick = Mathf.Lerp(_shiftKick, 0f, dt * 9f);
+            localOffset.z -= Mathf.Clamp(player.longitudinalG * 0.24f, -0.35f, 0.55f) + _shiftKick * 0.45f;
+
+            // Velocity-blended drift chase framing (never barrel-rolls / flat-spins the camera!)
             Vector3 flatFwd = Vector3.ProjectOnPlane(t.forward, Vector3.up);
             if (flatFwd.sqrMagnitude < 0.01f) flatFwd = Vector3.forward;
             flatFwd.Normalize();
-            Quaternion uprightRot = Quaternion.LookRotation(flatFwd, Vector3.up);
+
+            Vector3 targetHeading = flatFwd;
+            if (player.body != null && player.speedMs > 10f && mode != CameraMode.BUMPER)
+            {
+                Vector3 velXZ = Vector3.ProjectOnPlane(player.body.linearVelocity, Vector3.up);
+                if (velXZ.sqrMagnitude > 4f)
+                {
+                    float driftBlend = player.isDrifting ? 0.52f : 0.20f;
+                    targetHeading = Vector3.Slerp(flatFwd, velXZ.normalized, driftBlend).normalized;
+                }
+            }
+            if (_blendedFwd.sqrMagnitude < 0.01f) _blendedFwd = targetHeading;
+            _blendedFwd = Vector3.Slerp(_blendedFwd, targetHeading, dt * (player.isDrifting ? 5.5f : 8.5f)).normalized;
+
+            Quaternion uprightRot = Quaternion.LookRotation(_blendedFwd, Vector3.up);
             Vector3 carBasePos = new Vector3(t.position.x, Mathf.Max(t.position.y, t.position.y - player.airY * 0.55f), t.position.z);
             Vector3 desiredPos = carBasePos + uprightRot * localOffset;
+
+            // Decay impact trauma + kerb rumble + shockwave shake
+            _trauma = Mathf.Max(0f, _trauma - dt * 2.2f);
+            float shakeAmp = player.shockwaveShake * 0.26f + (_trauma * _trauma) * 0.34f + (player.onKerb ? 0.06f : 0f);
             Vector3 shakeOffset = Vector3.zero;
-            if (player.shockwaveShake > 0.01f)
+            if (shakeAmp > 0.008f)
             {
-                float amp = player.shockwaveShake * 0.28f;
                 shakeOffset = new Vector3(
-                    Mathf.Sin(Time.time * 58f) * amp,
-                    Mathf.Cos(Time.time * 73f) * amp,
+                    Mathf.Sin(Time.time * 61f) * shakeAmp,
+                    Mathf.Cos(Time.time * 79f) * shakeAmp,
                     0f);
             }
 
@@ -122,19 +190,21 @@ namespace NitroApex.CameraSystem
                 targetCamera.transform.position,
                 desiredPos + shakeOffset,
                 ref _velocity,
-                mode == CameraMode.BUMPER ? 0.015f : 0.075f,
+                mode == CameraMode.BUMPER ? 0.015f : 0.072f,
                 Mathf.Infinity,
                 Mathf.Max(0.001f, dt));
 
-            Vector3 lookTarget = t.position + flatFwd * (mode == CameraMode.BUMPER ? 28f : 12f) + Vector3.up * 0.9f;
+            Vector3 lookTarget = t.position + flatFwd * (mode == CameraMode.BUMPER ? 28f : 12.5f) + Vector3.up * 0.92f;
             targetCamera.transform.LookAt(lookTarget, Vector3.up);
 
-            float targetRoll = -player.steerSmooth * (player.isDrifting ? 3.8f : 1.8f);
+            float targetRoll = -player.steerSmooth * (player.isDrifting ? 4.2f : 1.9f);
             _currentRoll = Mathf.Lerp(_currentRoll, targetRoll, dt * 6f);
             targetCamera.transform.Rotate(0f, 0f, _currentRoll, Space.Self);
 
             _currentFov = Mathf.Lerp(_currentFov, targetFov, dt * 6f);
             targetCamera.fieldOfView = _currentFov;
+
+            ApplyPostFx(speedRatio, nitroIntensity, dt);
         }
     }
 }

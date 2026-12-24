@@ -15,6 +15,9 @@ Shader "NitroApex/RealCarPBR"
         _ClearcoatSmoothness ("Clearcoat Smoothness", Range(0.5, 1)) = 0.94
         _EnvReflectionStrength ("HDRI Reflection Boost", Range(0, 2.5)) = 1.25
         _FresnelPower ("Fresnel Power", Range(1, 8)) = 4.2
+        _FinishType ("Finish 0=Metallic 1=Chrome 2=Chameleon", Float) = 0
+        _FlakeIntensity ("Metallic Flake Sparkle", Range(0, 1)) = 0.35
+        _GroundAO ("Ground Rocker AO", Range(0, 1)) = 0.18
         _EmissionColor ("Emission Color", Color) = (0, 0, 0, 0)
     }
 
@@ -61,6 +64,9 @@ Shader "NitroApex/RealCarPBR"
                 half _ClearcoatSmoothness;
                 half _EnvReflectionStrength;
                 half _FresnelPower;
+                half _FinishType;
+                half _FlakeIntensity;
+                half _GroundAO;
                 half4 _EmissionColor;
             CBUFFER_END
 
@@ -96,22 +102,30 @@ Shader "NitroApex/RealCarPBR"
                 return OUT;
             }
 
-            half3 BlendPaintHueSelective(half3 baseRgb, half3 tintRgb, half strength, half roughness)
+            half PaintBodyMask(half3 baseRgb, half roughness)
             {
-                if (strength <= 0.001h) return baseRgb;
                 half lum = dot(baseRgb, half3(0.299h, 0.587h, 0.114h));
                 half maxC = max(baseRgb.r, max(baseRgb.g, baseRgb.b));
                 half minC = min(baseRgb.r, min(baseRgb.g, baseRgb.b));
                 half sat = (maxC - minC) / max(maxC, 0.001h);
-
                 // Keep very dark tires, window seals, grilles, vents, and bright chrome untouched
                 half bodyMask = smoothstep(0.06h, 0.24h, lum) * (1.0h - smoothstep(0.86h, 0.99h, lum));
-                // Favor glossy painted panels over rough matte rubber/plastics
                 half glossMask = smoothstep(0.88h, 0.30h, roughness);
-                half mask = bodyMask * max(glossMask, smoothstep(0.18h, 0.55h, sat));
+                return saturate(bodyMask * max(glossMask, smoothstep(0.18h, 0.55h, sat)));
+            }
 
+            half3 BlendPaintHueSelective(half3 baseRgb, half3 tintRgb, half strength, half roughness, out half mask)
+            {
+                mask = PaintBodyMask(baseRgb, roughness);
+                if (strength <= 0.001h) return baseRgb;
+                half lum = dot(baseRgb, half3(0.299h, 0.587h, 0.114h));
                 half3 tinted = tintRgb * lerp(lum * 1.15h, max(lum, 0.12h) * 1.25h, 0.35h);
                 return lerp(baseRgb, tinted, saturate(mask * strength));
+            }
+
+            half FlakeHash(float3 p)
+            {
+                return frac(sin(dot(p, float3(12.9898, 78.233, 37.719))) * 43758.5453);
             }
 
             half4 frag(Varyings IN) : SV_Target
@@ -122,7 +136,8 @@ Shader "NitroApex/RealCarPBR"
                 half roughness = saturate(orm.g * _RoughnessScale);
                 half metallic = saturate(orm.b * _MetallicScale);
 
-                half3 albedo = BlendPaintHueSelective(baseSample.rgb, _PaintTint.rgb, _PaintTintStrength, roughness);
+                half bodyMask;
+                half3 albedo = BlendPaintHueSelective(baseSample.rgb, _PaintTint.rgb, _PaintTintStrength, roughness, bodyMask);
 
                 // glTFast embedded JPEG normal maps store RGB OpenGL normals directly (A=1.0), NOT Unity DXT5nm (AG)
                 half4 rawN = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, IN.uv);
@@ -138,6 +153,45 @@ Shader "NitroApex/RealCarPBR"
                 half3 normalWS = tLen > 0.001h ? normalize(mul(normalTS, tbn)) : nWS;
 
                 half3 viewDirWS = normalize(GetWorldSpaceViewDir(IN.positionWS));
+                half ndotv = saturate(dot(normalWS, viewDirWS));
+
+                // Exotic automotive paint finishes (0=Metallic Flake, 1=Liquid Chrome/24K Gold, 2=Chameleon Iridescent)
+                int finish = (int)round(_FinishType);
+                half flakeGlint = 0.0h;
+                if (bodyMask > 0.01h)
+                {
+                    if (finish == 2)
+                    {
+                        half3 targetPaint = _PaintTintStrength > 0.01h ? _PaintTint.rgb : albedo;
+                        float phase = saturate(1.0 - ndotv) * 3.14159;
+                        half3 spectrum = 0.5h + 0.5h * cos(phase + half3(0.0h, 2.094h, 4.188h));
+                        half3 irid = lerp(targetPaint, spectrum * 0.95h + 0.08h, 0.72h);
+                        half shift = saturate(pow(1.0h - ndotv, 1.35h));
+                        albedo = lerp(albedo, irid, shift * bodyMask * 0.92h);
+                        roughness = lerp(roughness, min(roughness, 0.14h), bodyMask);
+                        metallic = lerp(metallic, max(metallic, 0.72h), bodyMask);
+                    }
+                    else if (finish == 1)
+                    {
+                        metallic = lerp(metallic, 0.95h, bodyMask);
+                        roughness = lerp(roughness, 0.08h, bodyMask);
+                    }
+                    else
+                    {
+                        roughness = lerp(roughness, max(0.14h, roughness * 0.55h), bodyMask);
+                        half flk = FlakeHash(floor(IN.positionWS * 190.0));
+                        flakeGlint = smoothstep(0.84h, 1.0h, flk) * _FlakeIntensity * bodyMask * (0.25h + 0.75h * ndotv);
+                    }
+                }
+
+                // Elevation-safe gentle ground rocker AO (preserves clear silhouette on dark roads)
+                float3 objOriginWS = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
+                float3 objUpWS = normalize(float3(UNITY_MATRIX_M._m01, UNITY_MATRIX_M._m11, UNITY_MATRIX_M._m21) + float3(0, 1e-5, 0));
+                float localHeight = dot(IN.positionWS - objOriginWS, objUpWS);
+                half groundAO = lerp(1.0h - _GroundAO, 1.0h, (half)smoothstep(0.01, 0.28, localHeight));
+                half safeAO = max(ao, 0.48h);
+                half combinedAO = safeAO * groundAO;
+
                 half smoothness = saturate(1.0h - roughness);
 
                 InputData inputData = (InputData)0;
@@ -146,7 +200,7 @@ Shader "NitroApex/RealCarPBR"
                 inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 inputData.fogCoord = IN.fogCoord;
-                inputData.bakedGI = SampleSH(normalWS);
+                inputData.bakedGI = max(SampleSH(normalWS), half3(0.09h, 0.10h, 0.12h)) * max(groundAO, 0.76h);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
 
                 SurfaceData surfaceData = (SurfaceData)0;
@@ -156,25 +210,29 @@ Shader "NitroApex/RealCarPBR"
                 surfaceData.smoothness = smoothness;
                 surfaceData.normalTS = normalTS;
                 surfaceData.emission = _EmissionColor.rgb;
-                surfaceData.occlusion = ao;
+                surfaceData.occlusion = combinedAO;
                 surfaceData.alpha = 1.0h;
 
                 half4 lit = UniversalFragmentPBR(inputData, surfaceData);
 
-                // Automotive clearcoat Fresnel reflection from 2K HDRI
-                half ndotv = saturate(dot(normalWS, viewDirWS));
+                // Dual-lobe crisp automotive clearcoat Fresnel reflection from HDRI + Track ReflectionProbe
                 half fresnel = pow(1.0h - ndotv, _FresnelPower);
                 half coatMask = _Clearcoat * smoothstep(0.08h, 0.35h, smoothness);
                 half3 reflDir = reflect(-viewDirWS, normalWS);
-                half3 envSpec = GlossyEnvironmentReflection(reflDir, IN.positionWS, 1.0h - _ClearcoatSmoothness, ao);
-                lit.rgb += envSpec * (fresnel * coatMask * _EnvReflectionStrength * 0.42h);
+                half horizonOcc = saturate(1.0h + dot(reflDir, normalWS));
+                horizonOcc = lerp(0.35h, 1.0h, horizonOcc * horizonOcc);
+                half coatRough = 0.055h;
+                half3 envSpec = GlossyEnvironmentReflection(reflDir, IN.positionWS, coatRough, combinedAO * horizonOcc);
+                lit.rgb += envSpec * ((0.18h + fresnel * 0.82h) * coatMask * _EnvReflectionStrength * 0.56h);
 
-                // Subtle clearcoat sun highlight
+                // Crisp clearcoat sun highlight + subtle metallic micro-flake sparkle
                 Light mainLight = GetMainLight(inputData.shadowCoord);
                 half3 halfVec = normalize(mainLight.direction + viewDirWS);
                 half ndoth = saturate(dot(normalWS, halfVec));
-                half coatSpec = pow(ndoth, 180.0h) * mainLight.shadowAttenuation * mainLight.distanceAttenuation;
-                lit.rgb += mainLight.color * coatSpec * coatMask * 0.36h;
+                half atten = mainLight.shadowAttenuation * mainLight.distanceAttenuation;
+                half coatSpec = pow(ndoth, 220.0h) * atten;
+                half broadFlake = pow(ndoth, 28.0h) * atten * flakeGlint * 0.45h;
+                lit.rgb += mainLight.color * (coatSpec * coatMask * 0.44h + broadFlake * albedo);
 
                 lit.rgb = MixFog(lit.rgb, IN.fogCoord);
                 return half4(lit.rgb, 1.0h);

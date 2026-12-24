@@ -1,7 +1,10 @@
 using NUnit.Framework;
 using NitroApex.Ads;
 using NitroApex.Core;
+using NitroApex.Physics;
+using NitroApex.Rendering;
 using NitroApex.Security;
+using UnityEngine;
 
 namespace NitroApex.Tests
 {
@@ -266,6 +269,94 @@ namespace NitroApex.Tests
             Assert.Greater(spline.TotalLength, 500f);
             var frame = spline.Evaluate(spline.TotalLength * 0.5f);
             Assert.Greater(frame.up.y, 0.5f);
+        }
+
+        [Test]
+        public void TrackSpline_EvaluateCurvature_DetectsTurnsAndFiniteValues()
+        {
+            var spline = new TrackSpline(TrackCatalog.Get(TrackId.MONACO_HARBOR));
+            float maxAbs = 0f;
+            for (float s = 0f; s < spline.TotalLength; s += 20f)
+            {
+                float k = spline.EvaluateCurvature(s, 12f);
+                Assert.IsFalse(float.IsNaN(k) || float.IsInfinity(k));
+                if (Mathf.Abs(k) > maxAbs) maxAbs = Mathf.Abs(k);
+            }
+            Assert.Greater(maxAbs, 0.0065f, "Circuit should contain turns triggering corner chevron signs");
+        }
+
+        [Test]
+        public void TrackGeometry_HasNormalsTangents_AndCurvedRampSmoothEntry()
+        {
+            var spec = TrackCatalog.Get(TrackId.TOKYO_NEON);
+            var spline = new TrackSpline(spec);
+            Mesh road = ProceduralTrackBuilder.BuildRoadMesh(spline);
+            Assert.AreEqual(road.vertexCount, road.normals.Length);
+            Assert.AreEqual(road.vertexCount, road.tangents.Length, "Road mesh must have tangents for URP _NORMALMAP");
+            Assert.AreEqual((spline.SampleCount + 1) * 5, road.vertexCount, "Road mesh must use 5-vertex crowned profile");
+
+            Mesh viaduct = ProceduralTrackBuilder.BuildHighwayDeckAndPiersMesh(spline, spec.biome.sceneryTheme);
+            Assert.Greater(viaduct.vertexCount, 100);
+            Assert.AreEqual(viaduct.vertexCount, viaduct.tangents.Length);
+
+            Mesh flatRamp = ProceduralTrackBuilder.BuildCurvedRampMesh(4f, 1.8f, 14f, RampType.FLAT_JUMP);
+            Mesh barrelRamp = ProceduralTrackBuilder.BuildCurvedRampMesh(4f, 1.8f, 14f, RampType.BARREL_ROLL);
+            Assert.AreEqual(flatRamp.vertexCount, flatRamp.tangents.Length);
+            Assert.AreEqual(barrelRamp.vertexCount, barrelRamp.tangents.Length);
+            // Barrel-roll ramp exit lip must be higher on left (-X) than right (+X)
+            float exitLeftY = float.MinValue, exitRightY = float.MinValue;
+            foreach (var v in barrelRamp.vertices)
+            {
+                if (v.z > 6.5f && v.y > 0.01f)
+                {
+                    if (v.x < -1.5f && v.y > exitLeftY) exitLeftY = v.y;
+                    if (v.x > 1.5f && v.y > exitRightY) exitRightY = v.y;
+                }
+            }
+            Assert.Greater(exitLeftY, exitRightY + 0.5f, "Barrel-roll ramp should twist laterally");
+            Object.DestroyImmediate(road);
+            Object.DestroyImmediate(viaduct);
+            Object.DestroyImmediate(flatRamp);
+            Object.DestroyImmediate(barrelRamp);
+        }
+
+        [Test]
+        public void VehiclePhysics_EngineTorqueCurves_AndSlipstreamWake()
+        {
+            // All EngineTypes produce bounded healthy torque multipliers
+            foreach (EngineType et in System.Enum.GetValues(typeof(EngineType)))
+            {
+                for (float rpm = 0f; rpm <= 1.0f; rpm += 0.2f)
+                {
+                    float t = ArcadeCarController.EvaluateEngineTorque(et, rpm);
+                    Assert.GreaterOrEqual(t, 0.65f, $"{et} torque too low at rpm {rpm}");
+                    Assert.LessOrEqual(t, 1.25f, $"{et} torque too high at rpm {rpm}");
+                }
+            }
+            // Hybrid has stronger instant low-RPM torque than high-revving V12
+            Assert.Greater(
+                ArcadeCarController.EvaluateEngineTorque(EngineType.V8_HYBRID, 0.15f),
+                ArcadeCarController.EvaluateEngineTorque(EngineType.V12, 0.15f));
+
+            // Slipstream cone checks
+            Assert.AreEqual(0f, ArcadeCarController.ComputeSlipstreamFactor(10f, 0f, 80f), 0.001f);
+            Assert.AreEqual(0f, ArcadeCarController.ComputeSlipstreamFactor(10f, 5.5f, 220f), 0.001f);
+            Assert.AreEqual(0f, ArcadeCarController.ComputeSlipstreamFactor(45f, 0f, 220f), 0.001f);
+            Assert.Greater(ArcadeCarController.ComputeSlipstreamFactor(12f, 0.5f, 240f), 0.45f);
+        }
+
+        [Test]
+        public void CosmeticCatalog_FinishTypes_CoverMetallicChromeChameleon()
+        {
+            bool hasMetallic = false, hasChrome = false, hasChameleon = false;
+            foreach (var p in CosmeticCatalog.AllPaints)
+            {
+                int ft = CosmeticCatalog.FinishTypeForArgb(p.argb);
+                if (ft == 0) hasMetallic = true;
+                else if (ft == 1) hasChrome = true;
+                else if (ft == 2) hasChameleon = true;
+            }
+            Assert.IsTrue(hasMetallic && hasChrome && hasChameleon);
         }
     }
 }
